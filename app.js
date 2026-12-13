@@ -821,6 +821,22 @@ export class App {
         button.textContent = `Lock ${leg.leg} for 48h`;
         button.disabled = !isNext;
         button.addEventListener("click", async () => {
+          const check = App.page.checkLeg({ leg: leg.leg, expectedVersion: App.page.state.version });
+          if (!check.ok) {
+            App.page.log("deny", `Lock refused · ${leg.leg} · ${check.reason}`);
+            return;
+          }
+          const go = await App.confirm({
+            title: "Lock this part of the bundle?",
+            sentence: "This locks the quoted total for 48 hours. It cannot be undone here, and it sends no address and no budget.",
+            confirm: "Lock this part for 48h",
+            decline: "Leave it unlocked",
+            details: check.details,
+          });
+          if (!go) {
+            App.page.log("info", `Lock declined by the visitor · ${leg.leg} · nothing changed`);
+            return;
+          }
           const result = await App.page.lockLeg({ leg: leg.leg, expectedVersion: App.page.state.version });
           if (!result.ok) {
             App.page.log("deny", `Lock refused · ${leg.leg} · ${result.reason}`);
@@ -861,8 +877,7 @@ export class App {
     }
   }
 
-  static renderAudit(state) {
-    const list = document.querySelector("#audit-list");
+  static renderAudit(state) {    const list = document.querySelector("#audit-list");
     if (!list) {
       return;
     }
@@ -875,6 +890,47 @@ export class App {
       list.append(item);
     }
     list.scrollTop = list.scrollHeight;
+  }
+
+  /**
+   * Ask the visitor before an irreversible step, with the same dialog the assistant uses.
+   * The manual buttons and the agent must not confirm differently.
+   *
+   * :return: True when the visitor confirms.
+   */
+  static confirm({ title, sentence, details, confirm, decline }) {
+    return new Promise((resolve) => {
+      const dialog = document.createElement("dialog");
+      dialog.className = "assistant-review";
+      const heading = document.createElement("h2");
+      heading.textContent = title;
+      heading.tabIndex = -1;
+      const text = document.createElement("p");
+      text.textContent = sentence;
+      const list = document.createElement("dl");
+      for (const [label, value] of Object.entries(details || {})) {
+        const term = document.createElement("dt");
+        term.textContent = label;
+        const description = document.createElement("dd");
+        description.textContent = String(value);
+        list.append(term, description);
+      }
+      const yes = document.createElement("button");
+      yes.textContent = confirm;
+      yes.addEventListener("click", dialog.close.bind(dialog, "confirm"));
+      const no = document.createElement("button");
+      no.className = "assistant-decline";
+      no.textContent = decline;
+      no.addEventListener("click", dialog.close.bind(dialog, "decline"));
+      dialog.addEventListener("close", () => {
+        dialog.remove();
+        resolve(dialog.returnValue === "confirm");
+      });
+      dialog.append(heading, text, list, yes, no);
+      document.body.append(dialog);
+      dialog.showModal();
+      heading.focus();
+    });
   }
 
   static renderDigest(state) {

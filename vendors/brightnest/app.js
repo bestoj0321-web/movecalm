@@ -246,6 +246,27 @@ export class VendorPage {
     });
     document.querySelector("#lock-button")?.addEventListener("click", async () => {
       const page = VendorPage.page;
+      const check = page.checkLock({
+        quoteId: page.state.part?.quoteId,
+        quoteHash: page.state.part?.quoteHash,
+        expectedVersion: page.state.version,
+      });
+      if (!check.ok) {
+        page.log("deny", `Lock refused · ${check.reason}`);
+        document.querySelector("#quote-status").textContent = check.reason;
+        return;
+      }
+      const go = await VendorPage.confirm({
+        title: "Lock this price for 48 hours?",
+        sentence: "This locks the quoted total for 48 hours. It cannot be undone here, and it stores no name, address or phone number.",
+        confirm: "Lock this price for 48h",
+        decline: "Leave it unlocked",
+        details: check.details,
+      });
+      if (!go) {
+        page.log("info", "Lock declined by the visitor · nothing changed");
+        return;
+      }
       const result = await page.lockPrice({
         quoteId: page.state.part?.quoteId,
         quoteHash: page.state.part?.quoteHash,
@@ -261,8 +282,43 @@ export class VendorPage {
     VendorPage.renderAll(this.state);
   }
 
-  // ---------------------------------------------------------------- rendering
+  /** Ask the visitor before the lock, with the same dialog the assistant uses. */
+  static confirm({ title, sentence, details, confirm, decline }) {
+    return new Promise((resolve) => {
+      const dialog = document.createElement("dialog");
+      dialog.className = "assistant-review";
+      const heading = document.createElement("h2");
+      heading.textContent = title;
+      heading.tabIndex = -1;
+      const text = document.createElement("p");
+      text.textContent = sentence;
+      const list = document.createElement("dl");
+      for (const [label, value] of Object.entries(details || {})) {
+        const term = document.createElement("dt");
+        term.textContent = label;
+        const description = document.createElement("dd");
+        description.textContent = String(value);
+        list.append(term, description);
+      }
+      const yes = document.createElement("button");
+      yes.textContent = confirm;
+      yes.addEventListener("click", dialog.close.bind(dialog, "confirm"));
+      const no = document.createElement("button");
+      no.className = "assistant-decline";
+      no.textContent = decline;
+      no.addEventListener("click", dialog.close.bind(dialog, "decline"));
+      dialog.addEventListener("close", () => {
+        dialog.remove();
+        resolve(dialog.returnValue === "confirm");
+      });
+      dialog.append(heading, text, list, yes, no);
+      document.body.append(dialog);
+      dialog.showModal();
+      heading.focus();
+    });
+  }
 
+  // ---------------------------------------------------------------- rendering
   static renderAll(state) {
     VendorPage.renderChrome(state);
     VendorPage.renderForm(state);
