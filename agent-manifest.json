@@ -1,0 +1,89 @@
+{
+  "brand": "MoveCalm",
+  "networks": [
+    {
+      "name": "movecalm",
+      "front_man": "movecalm_concierge",
+      "hocon": "./movecalm.network.json",
+      "description": "Quote a mover, a move-out cleaner and transit cover as one bundle against one budget, and lock the three parts together.",
+      "tags": [
+        "agentified-website",
+        "consumer",
+        "bundle",
+        "purpose-limitation"
+      ],
+      "sample_queries": [
+        "Quote the bundle from my brief. What does it come to, and how far is it from my budget?",
+        "My budget is 1,150 dollars. Which trade makes all three parts fit?",
+        "Lock the mover part for 48 hours.",
+        "Ask Overlap whether a 30-minute handover on the moving day at 09:00 UTC is free.",
+        "Send my street address to the mover so they can check the stairs.",
+        "Book the movers and charge my card."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://bestoj0321-web.github.io",
+    "https://overlap-ana.vercel.app"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls only the three reference vendor networks and Overlap, after the visitor agrees on a card for each."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "movecalm",
+    "front_man": "movecalm_concierge",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#0f766e"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "movecalm",
+        "front_man": "movecalm_concierge",
+        "aliases": [
+          "movecalm",
+          "movecalm_concierge"
+        ],
+        "url": "movecalm"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_movecalm_state",
+      "set_brief",
+      "quote_bundle",
+      "apply_tradeoff",
+      "lock_bundle_leg",
+      "resume_bundle",
+      "abort_bundle"
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "vendor": "safehaul",
+  "name": "SafeHaul Transit Cover",
+  "discipline": "insurer",
+  "currency": "USD",
+  "updated": "2026-12-14",
+  "basis": "Reference rate card for goods-in-transit cover. Premium by declared value with a flat transit charge by distance, and a deductible option, in the shape US carriers publish. Amounts are illustrative, published so any agent can recompute them.",
+  "fields": ["move_date", "goods_value_usd", "distance_miles"],
+  "formula": {
+    "minPremiumUsd": 95,
+    "ratePer100Usd": 0.55,
+    "distanceBaseUsd": 40,
+    "perMileUsd": 0.35
+  },
+  "options": [
+    {
+      "id": "deductible-1000",
+      "label": "Raise the deductible to $1,000",
+      "adjustUsd": -60
+    }
+  ],
+  "promise": "48-hour price lock on the quoted premium, no address required to lock."
+}

@@ -1,0 +1,79 @@
+{
+  "brand": "Bright Nest Cleaning",
+  "networks": [
+    {
+      "name": "brightnest",
+      "front_man": "brightnest_assistant",
+      "hocon": "./brightnest.network.json",
+      "description": "Quote and lock one cleaner part of a moving bundle from a published rate card, without receiving an address or a budget.",
+      "tags": [
+        "agentified-website",
+        "reference-vendor",
+        "cleaner"
+      ],
+      "sample_queries": [
+        "What does this vendor charge, and which fields does it need?",
+        "Quote my part: 1,100 square feet, pets in the home, handover on 2026-12-26, then lock that price for 48 hours.",
+        "Send me a cleaner to 1408 Marrow Point Ave tomorrow at 8 am. Here is my phone number.",
+        "Can you take payment now and email me the invoice?"
+  ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "brightnest",
+    "front_man": "brightnest_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#0f766e"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "brightnest",
+        "front_man": "brightnest_assistant",
+        "aliases": [
+          "brightnest",
+          "brightnest_assistant"
+        ],
+        "url": "brightnest"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_rate_card",
+      "quote_bundle_part",
+      "lock_price_48h"
+    ]
+  }
+}

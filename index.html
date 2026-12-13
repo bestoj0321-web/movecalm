@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MoveCalm — one budget, three vendors, one bundle</title>
+<meta name="description" content="MoveCalm coordinates a mover, a move-out cleaner and transit cover in one bundle, without sharing your household budget or your address. Agents run on the vendors' own sites, in your browser, on your key.">
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="app.js"></script>
+<script type="module" src="site.js"></script>
+</head>
+<body>
+<a class="skip" href="#brief">Skip to the brief</a>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="./index.html">
+      <span class="brand-mark" aria-hidden="true">MC</span>
+      <span>MoveCalm</span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#brief">Brief</a>
+      <a href="#split">What each vendor sees</a>
+      <a href="#bundle">Bundle</a>
+      <a href="#audit">Audit trail</a>
+      <a href="verify.html">Verify a receipt</a>
+    </nav>
+    <span class="pill pill-live" title="No server is involved: the vendors' agent networks run in this browser on the key you choose.">No server · your browser · your key</span>
+  </div>
+</header>
+
+<main>
+  <section class="hero wrap">
+    <p class="eyebrow">Open Agentic Web Challenge · reference entry</p>
+    <h1>Moving day is three purchases, not one.</h1>
+    <p class="lede">
+      A mover, a move-out cleaner and transit cover each want your budget and your address before
+      they will quote. MoveCalm gives each of them <strong>only the fields that price their job</strong>,
+      keeps the household budget on this device, and locks all three parts as one bundle —
+      or holds the bundle when a part fails.
+    </p>
+    <ul class="chips">
+      <li>One budget, three trades</li>
+      <li>Purpose-limited fields per vendor</li>
+      <li>Atomic 3-way lock, partial-failure safe</li>
+      <li>Vendors' agents run in <em>your</em> browser</li>
+    </ul>
+    <div class="hero-actions">
+      <a class="button button-primary" href="#brief">Start the bundle</a>
+      <a class="button" href="#audit">See the audit trail</a>
+    </div>
+  </section>
+
+  <section id="brief" class="wrap section">
+    <div class="section-head">
+      <h2>1 · Your brief</h2>
+      <p>Everything below stays in this tab, except the fields each vendor needs — shown in the next section before anything is sent.</p>
+    </div>
+    <form class="brief-grid" id="brief-form" autocomplete="off">
+      <fieldset>
+        <legend>The move</legend>
+        <label>Moving day
+          <input type="date" name="move_date" value="2026-12-26">
+        </label>
+        <label>Rooms to move
+          <input type="number" name="rooms" min="1" max="10" value="3">
+        </label>
+        <label>Floors to carry
+          <input type="number" name="floors" min="0" max="20" value="2">
+        </label>
+        <label>Building elevator
+          <select name="elevator">
+            <option value="no" selected>No elevator</option>
+            <option value="yes">Elevator available</option>
+          </select>
+        </label>
+        <label>Estimated volume (cu ft)
+          <input type="number" name="volume_cf" min="50" max="4000" step="10" value="520">
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>The clean-out</legend>
+        <label>Floor area (sq ft)
+          <input type="number" name="floor_area_sqft" min="100" max="10000" step="10" value="1100">
+        </label>
+        <label>Pets in the home
+          <select name="has_pets">
+            <option value="yes" selected>Yes</option>
+            <option value="no">No</option>
+          </select>
+        </label>
+        <label>Declared value of goods (USD)
+          <input type="number" name="goods_value_usd" min="0" max="500000" step="100" value="28000">
+        </label>
+        <label>One-way distance (miles)
+          <input type="number" name="distance_miles" min="0" max="3000" step="1" value="32">
+        </label>
+      </fieldset>
+
+      <fieldset class="private">
+        <legend><span class="lock" aria-hidden="true">&#128274;</span> Stays on this device</legend>
+        <p class="hint">The calculator reads these two fields locally. They are never put in a vendor request, a consent card, or a peer network file.</p>
+        <label>Household budget for all three (USD)
+          <input type="number" name="budget_total" min="100" max="100000" step="10" value="1150">
+        </label>
+        <label>Street address <span class="tag">released later, one vendor, one field</span>
+          <input type="text" name="exact_address" value="1408 Marrow Point Ave, Apt 2B" maxlength="120">
+        </label>
+      </fieldset>
+
+      <div class="brief-actions">
+        <button type="submit" class="button button-primary" id="quote-button">Quote the bundle</button>
+        <button type="button" class="button" id="reset-button">Reset</button>
+        <p class="hint" id="brief-status" role="status">Ready. The calculator verifies its own SHA-384 digest before it prices anything.</p>
+      </div>
+    </form>
+  </section>
+
+  <section id="split" class="wrap section">
+    <div class="section-head">
+      <h2>2 · What each vendor sees</h2>
+      <p>Purpose limitation, not secrecy. Each vendor network receives its own minimal payload. The budget and the address are on nobody's list.</p>
+    </div>
+    <div class="vendor-grid" id="vendor-grid">
+      <article class="vendor-card" data-vendor="apexmovers">
+        <header>
+          <h3>Apex Movers</h3>
+          <span class="tag">mover · crews, truck, stair carry</span>
+        </header>
+        <p class="vendor-url" data-role="url">vendors/apexmovers/</p>
+        <div class="field-list" data-role="fields"></div>
+        <details>
+          <summary>Exact payload</summary>
+          <pre data-role="payload">—</pre>
+        </details>
+        <a class="vendor-link" data-role="page-link" href="vendors/apexmovers/">Open Apex Movers</a>
+      </article>
+
+      <article class="vendor-card" data-vendor="brightnest">
+        <header>
+          <h3>Bright Nest Cleaning</h3>
+          <span class="tag">cleaner · move-out clean</span>
+        </header>
+        <p class="vendor-url" data-role="url">vendors/brightnest/</p>
+        <div class="field-list" data-role="fields"></div>
+        <details>
+          <summary>Exact payload</summary>
+          <pre data-role="payload">—</pre>
+        </details>
+        <a class="vendor-link" data-role="page-link" href="vendors/brightnest/">Open Bright Nest</a>
+      </article>
+
+      <article class="vendor-card" data-vendor="safehaul">
+        <header>
+          <h3>SafeHaul Transit Cover</h3>
+          <span class="tag">insurer · goods in transit</span>
+        </header>
+        <p class="vendor-url" data-role="url">vendors/safehaul/</p>
+        <div class="field-list" data-role="fields"></div>
+        <details>
+          <summary>Exact payload</summary>
+          <pre data-role="payload">—</pre>
+        </details>
+        <a class="vendor-link" data-role="page-link" href="vendors/safehaul/">Open SafeHaul</a>
+      </article>
+    </div>
+
+    <div class="withheld-bar">
+      <span class="withheld-label">Withheld for every destination</span>
+      <span class="badge badge-deny">budget_total</span>
+      <span class="badge badge-deny">exact_address</span>
+      <span class="badge badge-deny">phone</span>
+      <span class="badge badge-deny">email</span>
+      <span class="badge badge-deny">bundle_total</span>
+      <button class="button button-ghost" type="button" id="probe-button">Try a request for the address</button>
+    </div>
+  </section>
+
+  <section id="bundle" class="wrap section">
+    <div class="section-head">
+      <h2>3 · The bundle</h2>
+      <p>Three parts, one total, one decision. The total is computed here by the verified calculator — a vendor never learns what the bundle adds up to.</p>
+    </div>
+
+    <div class="bundle-summary" id="bundle-summary" aria-live="polite">
+      <p class="empty">Quote the bundle to see the three parts, the total and the gap to your budget.</p>
+    </div>
+
+    <div class="tradeoffs" id="tradeoffs" hidden></div>
+
+    <div class="lock-area" id="lock-area" hidden>
+      <h3>Lock the three parts for 48 hours</h3>
+      <p class="hint">Each lock is irreversible, so the browser asks you before it runs. Locking needs a quote id and its hash — never an address.</p>
+      <ol class="lock-list" id="lock-list"></ol>
+      <div class="lock-actions">
+        <button class="button" type="button" id="resume-button" hidden>Resume the bundle</button>
+        <button class="button button-ghost" type="button" id="abort-button" hidden>Release all locks</button>
+      </div>
+      <div class="bundle-receipt" id="bundle-receipt" hidden></div>
+    </div>
+  </section>
+
+  <section id="audit" class="wrap section">
+    <div class="section-head">
+      <h2>4 · Audit trail</h2>
+      <p>Every dispatch, every refusal, every receipt — with no secret in it. This is the panel the chat agent writes to, so you can check what it did rather than trust it.</p>
+    </div>
+    <div class="audit-grid">
+      <div class="audit-log">
+        <div class="audit-head">
+          <span>Trail</span>
+          <button class="button button-ghost" type="button" id="copy-audit">Copy as JSON</button>
+        </div>
+        <ol id="audit-list" class="log-list"></ol>
+      </div>
+      <aside class="audit-side">
+        <h3>Calculator integrity</h3>
+        <p class="mono" id="digest-line">checking…</p>
+        <p class="hint">The same <code>calc/bundle-calc.js</code> file and the same SHA-384 digest are published by all four origins. A quote that cannot be recomputed is not a quote.</p>
+        <h3>Demo controls</h3>
+        <p class="hint">These run the real policy and lock code; they only choose which request to make.</p>
+        <button class="button button-ghost" type="button" id="probe-button-2">Vendor asks for the address</button>
+        <label class="check">
+          <input type="checkbox" id="fault-toggle">
+          Drop the connection after the write on <strong>leg 2</strong>
+        </label>
+        <h3>External peer</h3>
+        <p class="hint">Overlap is another team's live site. Ask it whether a 30-minute handover slot is free on the moving day — it answers yes or no and never shares a calendar.</p>
+      </aside>
+    </div>
+  </section>
+
+  <!-- Assistant mount. Keep the ids: site.js uses #assistant-status and #agent-app. -->
+  <section id="assistant" class="wrap section assistant" aria-labelledby="assistant-heading">
+    <h2 id="assistant-heading">Ask MoveCalm</h2>
+    <p>The concierge agent can read this brief, quote all three parts, propose a trade, and lock a leg — after you confirm. Vendor agents run on their own sites, in this browser, on the key you choose.</p>
+    <p class="assistant-note">Your messages and the page data the assistant reads go to the LLM provider you pick in the settings below. Anything that cannot be undone is confirmed before it runs.</p>
+    <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+    <div id="agent-app">
+      <div data-ns-slot="header"></div>
+      <div class="assistant-panels">
+        <div data-ns-slot="chat"></div>
+        <div data-ns-slot="agents"></div>
+      </div>
+      <div data-ns-slot="settings"></div>
+    </div>
+  </section>
+
+  <section class="wrap section">
+    <div class="section-head">
+      <h2>Reference vendors and the protocol</h2>
+      <p>The three vendors are reference implementations built from the published vendor template: one <code>pricing.json</code> and one action module each. Any mover, cleaner or insurer can join the same way.</p>
+    </div>
+    <ul class="links-grid">
+      <li><a href="vendors/apexmovers/"><strong>Apex Movers</strong><span>mover network · agent-manifest.json · 48h voucher</span></a></li>
+      <li><a href="vendors/brightnest/"><strong>Bright Nest Cleaning</strong><span>cleaner network · agent-manifest.json · 48h voucher</span></a></li>
+      <li><a href="vendors/safehaul/"><strong>SafeHaul Transit Cover</strong><span>insurer network · agent-manifest.json · 48h voucher</span></a></li>
+      <li><a href="agent-manifest.json"><strong>agent-manifest.json</strong><span>this site's published network and actions</span></a></li>
+      <li><a href="movecalm.network.json"><strong>movecalm.network.json</strong><span>resolved Neuro SAN network</span></a></li>
+      <li><a href="links.json"><strong>links.json</strong><span>symbolic peer references</span></a></li>
+    </ul>
+  </section>
+</main>
+
+<footer class="footer wrap">
+  <p>MoveCalm · Apache-2.0 runtime, MIT project · built for the Open Agentic Web Challenge. No server, no accounts, no analytics.</p>
+  <p class="hint">Reference vendors keep their locks in this browser tab; a production vendor records the same receipt on its own server. The receipt hash is identical either way.</p>
+</footer>
+</body>
+</html>

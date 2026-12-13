@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verify a MoveCalm bundle receipt</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="styles.css">
+<style>
+  .verify { padding: 40px 0 80px; }
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; box-shadow: var(--shadow); margin-bottom: 18px; }
+  textarea { width: 100%; min-height: 170px; font-family: var(--mono); font-size: 0.78rem; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+  .verdict { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 14px 0; }
+  .verdict div { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .verdict .ok { border-color: #cde9e4; background: var(--teal-wash); color: var(--teal-deep); }
+  .verdict .bad { border-color: #fbd6d2; background: var(--red-wash); color: var(--red); }
+  .verdict strong { display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 0.78rem; }
+  td.mono { font-size: 0.74rem; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">MC</span><span>MoveCalm</span></a>
+    <nav class="nav" aria-label="Sections"><a href="index.html#bundle">Bundle</a><a href="index.html#audit">Audit trail</a></nav>
+    <span class="pill pill-live">No personal data in a receipt</span>
+  </div>
+</header>
+
+<main class="wrap verify">
+  <h1>Verify a bundle receipt</h1>
+  <p class="lede">A MoveCalm receipt holds a bundle id, three quote ids, three quote hashes, three 48-hour lock receipts and one bundle receipt. Paste it here, or open this page from the bundle panel. The same calculator that priced the bundle recomputes every hash, so a receipt that does not match its terms says so.</p>
+
+  <section class="panel">
+    <label for="receipt-input"><strong>Bundle receipt JSON</strong></label>
+    <textarea id="receipt-input" spellcheck="false" placeholder='{"bundle":"MCB-...","calc":"movecalm-calc-v1","totalUsd":1063.2,"legs":[{"leg":"mover","vendor":"apexmovers","quoteId":"APE-...","receipt":"..."}],"receipt":"..."}'></textarea>
+    <p style="margin-top:12px"><button class="button button-primary" type="button" id="verify-button">Verify</button>
+      <span class="hint" id="verify-status" role="status"></span></p>
+  </section>
+
+  <section class="panel" id="result" hidden>
+    <h2>Result</h2>
+    <div class="verdict" id="verdict"></div>
+    <table>
+      <thead><tr><th>Leg</th><th>Vendor</th><th>Quote</th><th>Total</th><th>Terms match the receipt</th></tr></thead>
+      <tbody id="leg-rows"></tbody>
+    </table>
+    <h3 style="margin-top:20px">What this receipt does not contain</h3>
+    <p class="hint" id="pii-line">—</p>
+    <p class="mono small" id="calc-line"></p>
+  </section>
+</main>
+
+<footer class="footer wrap">
+  <p>MoveCalm · verify.html reads no network and stores nothing. It imports the published <code>calc/bundle-calc.js</code> and hashes in this tab.</p>
+</footer>
+
+<script type="module">
+import { CALC_VERSION, canonicalJson, sha256Hex, lockReceipt } from "./calc/bundle-calc.js";
+
+const PERSONAL = ["exact_address", "address", "phone", "email", "name", "budget_total", "budget"];
+
+function findPersonal(value, path = "", found = []) {
+  if (value === null || typeof value !== "object") {
+    return found;
+  }
+  for (const [key, inner] of Object.entries(value)) {
+    const here = path ? `${path}.${key}` : key;
+    if (PERSONAL.includes(key.toLowerCase())) {
+      found.push(here);
+    }
+    findPersonal(inner, here, found);
+  }
+  return found;
+}
+
+const formatter = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+async function verify(payload) {
+  const box = document.querySelector("#result");
+  const verdict = document.querySelector("#verdict");
+  const rows = document.querySelector("#leg-rows");
+  box.hidden = false;
+  verdict.innerHTML = "";
+  rows.innerHTML = "";
+
+  const add = (ok, title, text) => {
+    const div = document.createElement("div");
+    div.className = ok ? "ok" : "bad";
+    div.innerHTML = `<strong>${title}</strong>${text}`;
+    verdict.append(div);
+  };
+
+  if (!payload || payload.calc !== CALC_VERSION) {
+    add(false, "Calculator", `The receipt names ${payload?.calc || "no calculator"}; this page runs ${CALC_VERSION}.`);
+    return;
+  }
+  add(true, "Calculator", `${CALC_VERSION} imported in this tab`);
+
+  let allLegs = true;
+  for (const leg of payload.legs || []) {
+    const expected = await lockReceipt({
+      bundleId: payload.bundle,
+      part: { vendor: leg.vendor, discipline: leg.leg, quoteId: leg.quoteId, quoteHash: leg.quoteHash, totalUsd: leg.totalUsd },
+      validUntil: leg.validUntil,
+    });
+    const ok = expected.receipt === leg.receipt;
+    allLegs = allLegs && ok;
+    const row = document.createElement("tr");
+    row.innerHTML = `<td>${leg.leg}</td><td>${leg.vendor}</td><td class="mono">${leg.quoteId || "—"}</td>
+      <td>${leg.totalUsd !== undefined ? formatter.format(leg.totalUsd) : "—"}</td><td>${ok ? "yes" : "no"}</td>`;
+    rows.append(row);
+  }
+  add(allLegs, "Leg receipts", allLegs ? "each leg receipt matches its terms" : "at least one leg receipt does not match its terms");
+
+  const ordered = [...(payload.legs || [])].sort((a, b) => a.leg.localeCompare(b.leg));
+  const bundleTerms = {
+    bundle: payload.bundle,
+    calc: CALC_VERSION,
+    legs: ordered.map((l) => ({ leg: l.leg, vendor: l.vendor, quoteId: l.quoteId, receipt: l.receipt })),
+    totalUsd: Math.round((Number(payload.totalUsd) + Number.EPSILON) * 100) / 100,
+  };
+  const bundleHash = await sha256Hex(canonicalJson(bundleTerms));
+  const bundleOk = bundleHash === payload.receipt;
+  add(bundleOk, "Bundle receipt", bundleOk ? "the three legs and the total match" : "the bundle receipt does not match these legs");
+
+  const personal = findPersonal(payload);
+  add(personal.length === 0, "Buyer PII", personal.length ? `found ${personal.join(", ")}` : "NONE — no name, address, phone, email or budget field");
+  document.querySelector("#pii-line").textContent = personal.length
+    ? `This payload carries ${personal.join(", ")}. A genuine MoveCalm receipt never does.`
+    : "The receipt names vendors, quote ids, hashes, totals and a validity window. It has no buyer field at all, which is why it can be published.";
+  document.querySelector("#calc-line").textContent = `recomputed bundle hash ${bundleHash}`;
+}
+
+function readFromLocation() {
+  const params = new URLSearchParams(location.search);
+  const raw = params.get("bundle");
+  if (!raw) {
+    return null;
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+const input = document.querySelector("#receipt-input");
+const status = document.querySelector("#verify-status");
+const initial = readFromLocation();
+if (initial) {
+  input.value = JSON.stringify(initial, null, 2);
+  verify(initial);
+  status.textContent = "Loaded from the bundle panel.";
+}
+
+document.querySelector("#verify-button").addEventListener("click", async () => {
+  try {
+    const payload = JSON.parse(input.value);
+    status.textContent = "";
+    await verify(payload);
+  } catch (error) {
+    status.textContent = `Could not read that JSON: ${error.message}`;
+  }
+});
+</script>
+</body>
+</html>

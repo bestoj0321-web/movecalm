@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "safehaul"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}

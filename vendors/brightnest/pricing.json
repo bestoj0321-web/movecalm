@@ -1,0 +1,16 @@
+{
+  "vendor": "brightnest",
+  "name": "Bright Nest Cleaning",
+  "discipline": "cleaner",
+  "currency": "USD",
+  "updated": "2026-12-14",
+  "basis": "Reference rate card for a move-out clean. Priced by floor area with a minimum visit and a pet-hair add-on, the way published US cleaning services quote. Amounts are illustrative, published so any agent can recompute them.",
+  "fields": ["move_date", "floor_area_sqft", "has_pets"],
+  "formula": {
+    "minUsd": 180,
+    "perSqFtUsd": 0.16,
+    "petUsd": 45
+  },
+  "options": [],
+  "promise": "48-hour price lock on the quoted total, no address required to lock."
+}

@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "brightnest",
+      "front_man": "brightnest_assistant",
+      "aliases": [
+        "brightnest",
+        "brightnest_assistant"
+      ],
+      "url": "brightnest"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

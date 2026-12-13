@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "apexmovers",
+      "front_man": "apexmovers_assistant",
+      "aliases": [
+        "apexmovers",
+        "apexmovers_assistant"
+      ],
+      "url": "apexmovers"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

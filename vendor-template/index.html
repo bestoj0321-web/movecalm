@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__NAME__ — reference vendor network</title>
+<meta name="description" content="__NAME__ publishes an agent network and a rate card any agent can read and recompute. Part of the MoveCalm reference bundle.">
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="vendor.css">
+<script type="module" src="app.js"></script>
+<script type="module" src="site.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="../../index.html"><span class="brand-mark" aria-hidden="true">MC</span><span>MoveCalm</span></a>
+    <nav class="nav" aria-label="Vendor pages">
+      <a href="../../index.html#bundle">MoveCalm bundle</a>
+      <a href="agent-manifest.json">agent-manifest.json</a>
+      <a href="__NETWORK__.network.json">network JSON</a>
+      <a href="verify.html">Verify a voucher</a>
+    </nav>
+    <span class="pill pill-live">reference vendor · __DISCIPLINE__</span>
+  </div>
+</header>
+
+<main>
+  <section class="wrap hero">
+    <p class="eyebrow">Reference vendor network · __DISCIPLINE__</p>
+    <h1>__NAME__</h1>
+    <p class="lede">
+      A vendor site that any agent can quote from without a phone call. It publishes one
+      <code>pricing.json</code>, one action module and an agent network. It receives only the fields
+      that price its own job, and it never sees a household budget or an address.
+    </p>
+    <ul class="chips" id="field-chips"></ul>
+  </section>
+
+  <section class="wrap section">
+    <div class="section-head">
+      <h2>Rate card</h2>
+      <p id="basis">Loading the published rate card…</p>
+    </div>
+    <div class="rate-card" id="rate-card"></div>
+  </section>
+
+  <section class="wrap section">
+    <div class="section-head">
+      <h2>Instant quote</h2>      <p>The same calculator MoveCalm runs, on this vendor's published numbers. Fill in the fields this vendor is allowed to receive; anything else is refused at the action boundary.</p>
+    </div>
+    <form id="quote-form" class="brief-grid" autocomplete="off">
+      <fieldset>
+        <legend>__NAME__ receives</legend>
+        <div id="fields"></div>
+      </fieldset>
+      <div class="brief-actions">
+        <button class="button button-primary" type="submit">Quote my part</button>
+        <button class="button" type="button" id="lock-button" disabled>Lock this price for 48h</button>
+        <span class="hint" id="quote-status" role="status">A quote needs no name, no email and no address.</span>
+      </div>
+    </form>
+    <div class="quote-box" id="quote-box" hidden></div>
+  </section>
+
+  <section class="wrap section">
+    <div class="section-head">
+      <h2>48-hour voucher</h2>
+      <p>A lock names the quote, its hash, the total and the window. Verify it <a href="verify.html">here</a>; the voucher carries no buyer field at all.</p>
+    </div>
+    <div class="voucher" id="voucher">
+      <p class="hint">Lock a quoted price to see the voucher this vendor publishes.</p>
+    </div>
+  </section>
+
+  <section class="wrap section">
+    <div class="section-head">
+      <h2>Boundary log</h2>
+      <p>Every quote, lock and refused field, as this vendor saw it. No buyer field is ever accepted here.</p>
+    </div>
+    <ol id="vendor-log" class="log-list"></ol>
+  </section>
+
+  <section class="wrap section assistant" aria-labelledby="assistant-heading">
+    <h2 id="assistant-heading">Ask __NAME__</h2>
+    <p>The vendor's own agent answers about its rate card and quotes its part. Other sites run this network in their visitor's browser, on that visitor's key.</p>
+    <p class="assistant-note">Your messages and the page data the assistant reads go to the LLM provider you pick in the settings below. A lock is confirmed before it runs.</p>
+    <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+    <div id="agent-app">
+      <div data-ns-slot="header"></div>
+      <div class="assistant-panels">
+        <div data-ns-slot="chat"></div>
+        <div data-ns-slot="agents"></div>
+      </div>
+      <div data-ns-slot="settings"></div>
+    </div>
+  </section>
+
+  <section class="wrap section">
+    <div class="section-head">
+      <h2>What this site shares with other agent sites</h2>
+      <p>Two reads, through the action bridge: the rate card and a quote for the fields above. No write is shared: another site's visitor cannot lock a price from their chat.</p>
+    </div>
+    <ul class="links-grid">
+      <li><a href="agent-manifest.json"><strong>agent-manifest.json</strong><span>network, actions, peer policy</span></a></li>
+      <li><a href="__NETWORK__.network.json"><strong>__NETWORK__.network.json</strong><span>resolved network with instructions</span></a></li>
+      <li><a href="pricing.json"><strong>pricing.json</strong><span>the one file a new vendor edits</span></a></li>
+      <li><a href="bridge/bridge-actions.js"><strong>bridge/bridge-actions.js</strong><span>the reads shared with any caller</span></a></li>
+    </ul>
+  </section>
+</main>
+
+<footer class="footer wrap">
+  <p>__NAME__ · reference vendor built from the MoveCalm vendor template. The lock is kept in this browser tab; a production vendor records the same receipt on its own server.</p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "apexmovers"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}

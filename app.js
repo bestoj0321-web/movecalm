@@ -1,0 +1,891 @@
+// MoveCalm concierge page. One page object, shared by the page's own buttons and by the
+// site actions the agents call, so the manual flow and the chat flow cannot drift apart.
+//
+// Nothing here fetches a vendor's business logic: it fetches each vendor's published
+// pricing.json, recomputes the quote with the verified calculator, and compares the hash.
+import {
+  CALC_VERSION,
+  FIELDS,
+  WITHHELD_ALWAYS,
+  buildPart,
+  bundleTotal,
+  tradeoffPlans,
+  filterForDestination,
+  lockReceipt,
+  bundleReceipt,
+  shortId,
+  canonicalJson,
+  sha256Hex,
+} from "./calc/bundle-calc.js";
+
+export const VENDORS = [
+  {
+    id: "apexmovers",
+    name: "Apex Movers",
+    discipline: "mover",
+    base: "./vendors/apexmovers/",
+    color: "#0f766e",
+  },
+  {
+    id: "brightnest",
+    name: "Bright Nest Cleaning",
+    discipline: "cleaner",
+    base: "./vendors/brightnest/",
+    color: "#7c3aed",
+  },
+  {
+    id: "safehaul",
+    name: "SafeHaul Transit Cover",
+    discipline: "insurer",
+    base: "./vendors/safehaul/",
+    color: "#b45309",
+  },
+];
+
+const LEG_ORDER = ["mover", "cleaner", "insurer"];
+const LOCK_HOURS = 48;
+
+const DEFAULT_BRIEF = {
+  move_date: "2026-12-26",
+  rooms: 3,
+  floors: 2,
+  elevator: "no",
+  volume_cf: 520,
+  floor_area_sqft: 1100,
+  has_pets: "yes",
+  goods_value_usd: 28000,
+  distance_miles: 32,
+  budget_total: 1150,
+  exact_address: "1408 Marrow Point Ave, Apt 2B",
+};
+
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+/** Short label for a field, for the chips and the log. */
+function fieldLabel(field) {
+  return FIELDS[field] || field;
+}
+
+export class App {
+  static page = new App();
+
+  constructor() {
+    this.state = {
+      version: 0,
+      brief: { ...DEFAULT_BRIEF },
+      rateCards: [],
+      parts: [],
+      budgetTotal: DEFAULT_BRIEF.budget_total,
+      bundleId: null,
+      totals: null,
+      tradeoffs: null,
+      bundle: { status: "idle", legs: [], receipt: null },
+      integrity: { checked: false, ok: false, digest: null, note: "not checked yet" },
+      faultLeg: null,
+      log: [],
+    };
+  }
+
+  // ---------------------------------------------------------------- state helpers
+
+  /** Everything the agent may read. The address is reported as present, never echoed. */
+  getState() {
+    const s = this.state;
+    return {
+      calcVersion: CALC_VERSION,
+      version: s.version,
+      brief: {
+        ...s.brief,
+        exact_address: s.brief.exact_address ? "[set, held in this tab]" : "[not set]",
+      },
+      budgetTotalUsd: s.budgetTotal,
+      vendorOrigins: VENDORS.map((v) => ({ vendor: v.id, name: v.name, base: v.base })),
+      parts: s.parts.map((part) => ({
+        vendor: part.vendor,
+        name: part.name,
+        discipline: part.discipline,
+        payload: part.payload,
+        withheldFields: part.withheld.map((w) => w.field),
+        options: part.options,
+        lines: part.lines,
+        totalUsd: part.totalUsd,
+        quoteId: part.quoteId,
+        quoteHash: part.quoteHash,
+      })),
+      totals: s.totals,
+      tradeoffs: s.tradeoffs,
+      bundle: {
+        id: s.bundleId,
+        status: s.bundle.status,
+        legs: s.bundle.legs.map((leg) => ({
+          leg: leg.leg,
+          vendor: leg.vendor,
+          status: leg.status,
+          quoteId: leg.quoteId,
+          totalUsd: leg.totalUsd,
+          validUntil: leg.validUntil,
+          receipt: leg.receipt,
+        })),
+        receipt: s.bundle.receipt,
+      },
+      integrity: s.integrity,
+      faultLeg: s.faultLeg,
+      auditTrail: s.log.slice(-25),
+      canLockNext: this.nextLeg() ? this.nextLeg().leg : null,
+    };
+  }
+
+  bump() {
+    this.state.version += 1;
+  }
+
+  /** Append one line to the audit trail (no secret ever goes in it). */
+  log(kind, text) {
+    this.state.log.push({ at: new Date().toISOString(), kind, text });
+    if (this.state.log.length > 200) {
+      this.state.log.splice(0, this.state.log.length - 200);
+    }
+    if (typeof document !== "undefined") {
+      App.renderAudit(this.state);
+    }
+  }
+
+  /** Guess a vendor base URL from the page location, so the site works under a subpath. */
+  static vendorBase(vendor) {
+    return new URL(vendor.base, new URL("./", location.href)).href;
+  }
+
+  // ---------------------------------------------------------------- integrity
+
+  /**
+   * Verify that the calculator this page runs is the file all four origins publish.
+   * Fail closed: a digest mismatch stops every quote.
+   */
+  async verifyCalculator() {
+    const url = new URL("calc/bundle-calc.js", new URL("./", location.href));
+    try {
+      const [text, pinned] = await Promise.all([
+        fetch(url, { cache: "no-store" }).then((r) => {
+          if (!r.ok) {
+            throw new Error(`HTTP ${r.status}`);
+          }
+          return r.text();
+        }),
+        fetch(new URL("calc/integrity.json", url), { cache: "no-store" }).then((r) => r.json()),
+      ]);
+      const digest = await crypto.subtle.digest("SHA-384", new TextEncoder().encode(text));
+      const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const expected = String(pinned["calc/bundle-calc.js"] || "").toLowerCase();
+      const ok = expected.length === 96 && expected === hex;
+      this.state.integrity = {
+        checked: true,
+        ok,
+        digest: hex,
+        note: ok ? "SHA-384 matches calc/integrity.json" : "SHA-384 does not match the pinned digest",
+        version: pinned.version || null,
+        publishedBy: pinned.publishedBy || [],
+      };
+      this.log(ok ? "info" : "deny", ok
+        ? `Calculator verified · ${CALC_VERSION} · SHA-384 ${hex.slice(0, 16)}…`
+        : "Calculator digest mismatch: quoting is disabled (fail closed).");
+    } catch (error) {
+      this.state.integrity = {
+        checked: true,
+        ok: false,
+        digest: null,
+        note: `Could not read the calculator: ${error.message}`,
+      };
+      this.log("deny", `Calculator check failed: ${error.message}. Quoting is disabled (fail closed).`);
+    }
+    if (typeof document !== "undefined") {
+      App.renderDigest(this.state);
+    }
+    return this.state.integrity;
+  }
+
+  // ---------------------------------------------------------------- brief and quotes
+
+  /** Set any subset of the brief. The budget is validated but never leaves the tab. */
+  setBrief(patch = {}) {
+    const next = { ...this.state.brief };
+    const numeric = ["rooms", "floors", "volume_cf", "floor_area_sqft", "goods_value_usd", "distance_miles", "budget_total"];
+    for (const [field, value] of Object.entries(patch)) {
+      if (field === "elevator" || field === "has_pets") {
+        if (!["yes", "no"].includes(value)) {
+          return { ok: false, reason: `${field} is "yes" or "no".` };
+        }
+        next[field] = value;
+      } else if (field === "move_date") {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value))) {
+          return { ok: false, reason: "move_date must be YYYY-MM-DD." };
+        }
+        next[field] = String(value);
+      } else if (field === "exact_address") {
+        next.exact_address = String(value).slice(0, 120);
+      } else if (numeric.includes(field)) {
+        const number = Number(value);
+        if (!Number.isFinite(number) || number < 0) {
+          return { ok: false, reason: `${field} must be a number of 0 or more.` };
+        }
+        next[field] = number;
+      } else {
+        return { ok: false, reason: `Unknown field: ${field}` };
+      }
+    }
+    if (Number(next.budget_total) < 100) {
+      return { ok: false, reason: "A household budget below $100 cannot cover three parts." };
+    }
+    this.state.brief = next;
+    this.state.budgetTotal = Number(next.budget_total);
+    // A new brief makes every published quote stale, so the bundle starts again.
+    this.clearBundle(false);
+    this.bump();
+    this.log("info", "Brief updated locally · budget and address kept in this tab");
+    if (typeof document !== "undefined") {
+      App.renderAll(this.state);
+    }
+    return { ok: true, ...this.getState() };
+  }
+
+  clearBundle(log = true) {
+    this.state.parts = [];
+    this.state.totals = null;
+    this.state.tradeoffs = null;
+    this.state.bundleId = null;
+    this.state.bundle = { status: "idle", legs: [], receipt: null };
+    this.state.faultLeg = null;
+    if (log) {
+      this.bump();
+      if (typeof document !== "undefined") {
+        App.renderAll(this.state);
+      }
+    }
+  }
+
+  /** Options the visitor (or the agent) turned on for a vendor. */
+  optionsFor(vendorId) {
+    const part = this.state.parts.find((p) => p.vendor === vendorId);
+    return part ? part.options.slice() : [];
+  }
+
+  /**
+   * Quote all three parts against their live rate cards and price the bundle.
+   * Re-quoting is what a vendor page does when the visitor asks again: no lock survives it.
+   */
+  async quoteBundle(options = {}) {
+    if (!this.state.integrity.checked) {
+      await this.verifyCalculator();
+    }
+    if (!this.state.integrity.ok) {
+      return { ok: false, reason: `The calculator failed its integrity check (${this.state.integrity.note}). Nothing was quoted.` };
+    }
+    const cards = [];
+    for (const vendor of VENDORS) {
+      const url = new URL("pricing.json", App.vendorBase(vendor));
+      let card;
+      try {
+        const response = await fetch(url, { cache: "no-store" });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        card = await response.json();
+      } catch (error) {
+        this.log("deny", `Rate card unreachable · ${vendor.name} · ${error.message}`);
+        return { ok: false, reason: `Could not read ${vendor.name}'s published rate card (${error.message}). Nothing was quoted.` };
+      }
+      if (card.vendor !== vendor.id || card.discipline !== vendor.discipline) {
+        this.log("deny", `Rate card mismatch · ${vendor.name} · manifest says ${vendor.id}/${vendor.discipline}`);
+        return { ok: false, reason: `${vendor.name} published a rate card for ${card.vendor}/${card.discipline}. Nothing was quoted.` };
+      }
+      cards.push({ ...card, origin: url.origin });
+    }
+
+    const parts = [];
+    for (const card of cards) {
+      parts.push(await buildPart(card, this.state.brief, options[card.vendor] || this.optionsFor(card.vendor)));
+    }
+    const total = bundleTotal(parts);
+    const budget = Number(this.state.brief.budget_total);
+    const trade = await tradeoffPlans(cards, this.state.brief, budget);
+    const bundleId = await shortId("MCB", {
+      brief: this.state.brief,
+      parts: parts.map((p) => p.quoteHash),
+    });
+
+    this.state.rateCards = cards;
+    this.state.parts = parts;
+    this.state.budgetTotal = budget;
+    this.state.totals = {
+      totalUsd: total,
+      budgetUsd: budget,
+      gapUsd: Math.round((budget - total) * 100) / 100,
+      overBudget: total > budget,
+    };
+    this.state.tradeoffs = trade;
+    this.state.bundleId = bundleId;
+    this.state.bundle = {
+      status: "prepared",
+      legs: LEG_ORDER.map((leg) => {
+        const part = parts.find((p) => p.discipline === leg);
+        return {
+          leg,
+          vendor: part.vendor,
+          quoteId: part.quoteId,
+          totalUsd: part.totalUsd,
+          status: "open",
+          validUntil: null,
+          receipt: null,
+        };
+      }),
+      receipt: null,
+    };
+    this.bump();
+
+    for (const part of parts) {
+      const allowed = Object.keys(part.payload);
+      this.log("allow", `Dispatch · ${part.name} · ${allowed.length} fields: ${allowed.join(", ")}`);
+      this.log("deny", `Withheld · ${part.name} · ${part.withheld.map((w) => w.field).join(", ")}`);
+    }
+    this.log("info", `Bundle ${bundleId} prepared · ${money.format(total)} vs budget ${money.format(budget)}`
+      + (trade.overBudget ? ` · over by ${money.format(trade.gap)}` : " · inside budget"));
+    if (typeof document !== "undefined") {
+      App.renderAll(this.state);
+    }
+    return { ok: true, ...this.getState() };
+  }
+
+  /** Turn one vendor option on or off and re-price, keeping the bundle unlocked. */
+  async setOption({ vendor, option, on }) {
+    const card = this.state.rateCards.find((c) => c.vendor === vendor);
+    if (!card) {
+      return { ok: false, reason: "Quote the bundle first; the rate cards are not loaded." };
+    }
+    if (!(card.options || []).some((o) => o.id === option)) {
+      return { ok: false, reason: `${vendor} publishes no option "${option}".` };
+    }
+    const current = this.optionsFor(vendor);
+    const next = on ? [...new Set([...current, option])] : current.filter((id) => id !== option);
+    const options = Object.fromEntries(VENDORS.map((v) => [v.id, v.id === vendor ? next : this.optionsFor(v.id)]));
+    return this.quoteBundle(options);
+  }
+
+  /** Apply one trade-off plan the calculator proposed. */
+  async applyPlan({ planId }) {
+    const trade = this.state.tradeoffs;
+    const plan = trade && (trade.plans || []).find((p) => p.id === planId);
+    if (!plan) {
+      return { ok: false, reason: "No such trade-off plan in the current quote. Quote again and read the plans." };
+    }
+    const options = {};
+    for (const vendor of VENDORS) {
+      options[vendor.id] = (plan.choices[vendor.id] || []).slice();
+    }
+    this.log("info", `Trade-off applied · ${plan.labels.join(" + ")} · saves ${money.format(plan.savingsUsd)}`);
+    return this.quoteBundle(options);
+  }
+
+  // ---------------------------------------------------------------- locking
+
+  nextLeg() {
+    return this.state.bundle.legs.find((leg) => leg.status === "open") || null;
+  }
+
+  /**
+   * Read-only pre-check for one leg's lock, used by the confirmation dialog and by the
+   * agent before it calls. Changes nothing.
+   */
+  checkLeg({ leg, expectedVersion }) {
+    const s = this.state;
+    if (s.bundle.status === "idle" || !s.parts.length) {
+      return { ok: false, reason: "Nothing is quoted yet. Quote the bundle first." };
+    }
+    if (expectedVersion !== undefined && Number(expectedVersion) !== s.version) {
+      return { ok: false, reason: "The bundle changed since that quote. Read the state again and lock its current version." };
+    }
+    const target = s.bundle.legs.find((l) => l.leg === leg);
+    if (!target) {
+      return { ok: false, reason: `There is no ${leg} leg. The legs are ${LEG_ORDER.join(", ")}.` };
+    }
+    if (target.status !== "open") {
+      return { ok: false, reason: `The ${leg} leg is ${target.status}, so it cannot be locked again.` };
+    }
+    if (s.bundle.status === "held") {
+      return { ok: false, reason: "The bundle is on hold. Resume it before locking another leg." };
+    }
+    const next = this.nextLeg();
+    if (!next || next.leg !== leg) {
+      return { ok: false, reason: `Lock in order: ${next ? next.leg : "every leg is locked"}, not ${leg}.` };
+    }
+    const part = s.parts.find((p) => p.discipline === leg);
+    return {
+      ok: true,
+      details: {
+        "Part": `${part.name} (${leg})`,
+        "Quoted total": money.format(part.totalUsd),
+        "Quote id": part.quoteId,
+        "Locks for": `${LOCK_HOURS} hours, no address needed`,
+        "Address sent": "none",
+        "Budget sent": "none",
+        "Simulated fault": s.faultLeg === leg ? "connection will drop after the write" : "none",
+      },
+    };
+  }
+
+  /**
+   * Lock one leg. Irreversible: the runtime asks the visitor first, and this method
+   * expects the answer. A dropped connection leaves the leg unknown and freezes the rest.
+   */
+  async lockLeg({ leg, expectedVersion }) {
+    const check = this.checkLeg({ leg, expectedVersion });
+    if (!check.ok) {
+      return { ok: false, reason: check.reason };
+    }
+    const s = this.state;
+    const target = s.bundle.legs.find((l) => l.leg === leg);
+    const part = s.parts.find((p) => p.discipline === leg);
+
+    if (s.faultLeg === leg) {
+      target.status = "unknown";
+      s.faultLeg = null;
+      s.bundle.status = "held";
+      this.bump();
+      this.log("deny", `UNKNOWN OUTCOME · ${part.name} · connection dropped after the write · lock not retried`);
+      this.log("info", `BUNDLE HOLD · ${s.bundle.legs.filter((l) => l.status === "locked").length} of 3 locked · remaining legs frozen`);
+      if (typeof document !== "undefined") {
+        App.renderAll(s);
+      }
+      throw new Error(`The connection dropped after the ${leg} write, so the lock outcome is unknown. MoveCalm froze the rest of the bundle; nothing was retried.`);
+    }
+
+    const validUntil = new Date(Date.now() + LOCK_HOURS * 3600 * 1000).toISOString();
+    const receipt = await lockReceipt({ bundleId: s.bundleId, part, validUntil });
+    target.status = "locked";
+    target.validUntil = receipt.validUntil;
+    target.receipt = receipt.receipt;
+    this.log("receipt", `Locked · ${part.name} · ${money.format(part.totalUsd)} · until ${receipt.validUntil} · receipt ${receipt.receipt.slice(0, 16)}…`);
+
+    if (s.bundle.legs.every((l) => l.status === "locked")) {
+      const bundle = await bundleReceipt({ bundleId: s.bundleId, legs: s.bundle.legs, totalUsd: s.totals.totalUsd });
+      s.bundle.receipt = bundle.receipt;
+      s.bundle.status = "locked";
+      this.log("receipt", `BUNDLE LOCKED · 3 of 3 · ${money.format(s.totals.totalUsd)} · bundle receipt ${bundle.receipt.slice(0, 16)}…`);
+    } else {
+      s.bundle.status = "locking";
+    }
+    this.bump();
+    if (typeof document !== "undefined") {
+      App.renderAll(s);
+    }
+    return {
+      ok: true,
+      leg,
+      vendor: part.vendor,
+      totalUsd: part.totalUsd,
+      validUntil: receipt.validUntil,
+      receipt: receipt.receipt,
+      bundleStatus: s.bundle.status,
+      nextLeg: this.nextLeg() ? this.nextLeg().leg : null,
+    };
+  }
+
+  /** Allow the legs after a hold to be locked. The unknown leg is never retried. */
+  resumeBundle() {
+    const s = this.state;
+    if (s.bundle.status !== "held") {
+      return { ok: false, reason: "The bundle is not on hold." };
+    }
+    s.bundle.status = "locking";
+    this.bump();
+    this.log("info", `Bundle resumed · uncertain leg ${s.bundle.legs.filter((l) => l.status === "unknown").map((l) => l.leg).join(", ") || "none"} stays unknown and is not retried`);
+    if (typeof document !== "undefined") {
+      App.renderAll(s);
+    }
+    return { ok: true, ...this.getState() };
+  }
+
+  /** Release every lock in this tab. Nothing reaches a vendor, because no vendor holds one. */
+  abortBundle() {
+    const s = this.state;
+    if (!["locking", "held", "locked"].includes(s.bundle.status)) {
+      return { ok: false, reason: "There is no lock to release." };
+    }
+    for (const leg of s.bundle.legs) {
+      if (leg.status === "locked") {
+        leg.status = "released";
+      }
+    }
+    s.bundle.status = "released";
+    s.bundle.receipt = null;
+    this.bump();
+    this.log("info", "All locks released in this tab · no vendor was contacted");
+    if (typeof document !== "undefined") {
+      App.renderAll(s);
+    }
+    return { ok: true, ...this.getState() };
+  }
+
+  // ---------------------------------------------------------------- audit helpers
+
+  /** Attempt the dispatch a rogue vendor peer might ask for; the policy decides. */
+  probeWithheld(field = "exact_address") {
+    const value = this.state.brief[field];
+    const verdict = filterForDestination("cleaner", { [field]: value });
+    const denied = !Object.hasOwn(verdict.payload, field);
+    this.log(denied ? "deny" : "allow", denied
+      ? `RUNTIME BLOCKED · ${field} · requested by Bright Nest Cleaning · ${verdict.withheld[0]?.reason || "withheld"}`
+      : `DISPATCHED · ${field} · policy allowed it (this should not happen)`);
+    if (typeof document !== "undefined") {
+      App.renderAll(this.state);
+    }
+    return { ok: true, field, dispatched: !denied, reason: verdict.withheld[0]?.reason || null };
+  }
+
+  /** The runtime's consent card answer, kept for the trail. */
+  recordConsent(info, decision) {
+    const host = info?.peerOrigin || "unknown host";
+    const label = info?.peerLabel || host;
+    this.log("consent", `CONSENT · ${decision} · ${label} (${host}) · request ${String(info?.requestText || "").slice(0, 60)}`);
+    if (typeof document !== "undefined") {
+      App.renderAll(this.state);
+    }
+  }
+
+  setFault(leg) {
+    this.state.faultLeg = leg || null;
+    this.bump();
+    this.log("info", leg ? `Demo: the connection will drop after the write on ${leg}` : "Demo: no fault armed");
+    if (typeof document !== "undefined") {
+      App.renderAll(this.state);
+    }
+  }
+
+  // ---------------------------------------------------------------- page wiring
+
+  async start() {
+    App.bindForm(this.state);
+    App.renderAll(this.state);
+    await this.verifyCalculator();
+  }
+
+  static bindForm(state) {
+    const form = document.querySelector("#brief-form");
+    if (!form) {
+      return;
+    }
+    for (const [field, value] of Object.entries(state.brief)) {
+      const input = form.elements.namedItem(field);
+      if (input) {
+        input.value = value;
+      }
+    }
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const status = document.querySelector("#brief-status");
+      status.textContent = "Quoting against the vendors' live rate cards…";
+      const result = await App.page.quoteBundle();
+      status.textContent = result.ok
+        ? `Quoted. ${money.format(result.totals.totalUsd)} against a ${money.format(result.budgetTotalUsd)} budget.`
+        : result.reason;
+      if (result.ok) {
+        document.querySelector("#bundle")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+    form.addEventListener("change", () => {
+      const patch = {};
+      for (const element of form.elements) {
+        if (!element.name) {
+          continue;
+        }
+        patch[element.name] = element.type === "number" ? Number(element.value) : element.value;
+      }
+      App.page.setBrief(patch);
+    });
+    document.querySelector("#reset-button")?.addEventListener("click", () => {
+      App.page.setBrief({ ...DEFAULT_BRIEF });
+      App.page.clearBundle();
+      for (const [field, value] of Object.entries(DEFAULT_BRIEF)) {
+        const input = form.elements.namedItem(field);
+        if (input) {
+          input.value = value;
+        }
+      }
+      document.querySelector("#brief-status").textContent = "Reset to the reference brief.";
+    });
+    for (const button of [document.querySelector("#probe-button"), document.querySelector("#probe-button-2")]) {
+      button?.addEventListener("click", () => {
+        App.page.probeWithheld("exact_address");
+        document.querySelector("#audit-list")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+    }
+    const fault = document.querySelector("#fault-toggle");
+    fault?.addEventListener("change", () => App.page.setFault(fault.checked ? "cleaner" : null));
+    document.querySelector("#resume-button")?.addEventListener("click", () => App.page.resumeBundle());
+    document.querySelector("#abort-button")?.addEventListener("click", () => App.page.abortBundle());
+    document.querySelector("#copy-audit")?.addEventListener("click", async () => {
+      const data = JSON.stringify(App.page.state.log, null, 2);
+      try {
+        await navigator.clipboard.writeText(data);
+        document.querySelector("#copy-audit").textContent = "Copied";
+      } catch {
+        document.querySelector("#copy-audit").textContent = "Copy failed";
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------- rendering
+
+  static renderAll(state) {
+    App.renderVendors(state);
+    App.renderSummary(state);
+    App.renderTradeoffs(state);
+    App.renderLocks(state);
+    App.renderAudit(state);
+    App.renderDigest(state);
+  }
+
+  static renderVendors(state) {
+    for (const vendor of VENDORS) {
+      const card = document.querySelector(`.vendor-card[data-vendor="${vendor.id}"]`);
+      if (!card) {
+        continue;
+      }
+      const part = state.parts.find((p) => p.vendor === vendor.id);
+      const url = card.querySelector('[data-role="url"]');
+      if (url) {
+        url.textContent = new URL(vendor.base, location.href).pathname;
+      }
+      const fields = card.querySelector('[data-role="fields"]');
+      const payload = card.querySelector('[data-role="payload"]');
+      if (!part) {
+        fields.innerHTML = "";
+        payload.textContent = "Quote the bundle to see the exact payload.";
+        continue;
+      }
+      fields.innerHTML = "";
+      for (const [field, value] of Object.entries(part.payload)) {
+        const chip = document.createElement("span");
+        chip.className = "field field-allow";
+        chip.textContent = `${field}: ${value}`;
+        chip.title = fieldLabel(field);
+        fields.append(chip);
+      }
+      for (const entry of part.withheld) {
+        const chip = document.createElement("span");
+        chip.className = "field field-deny";
+        chip.textContent = entry.field;
+        chip.title = entry.reason;
+        fields.append(chip);
+      }
+      payload.textContent = JSON.stringify(part.payload, null, 2);
+    }
+  }
+
+  static renderSummary(state) {
+    const box = document.querySelector("#bundle-summary");
+    if (!box) {
+      return;
+    }
+    if (!state.parts.length) {
+      box.innerHTML = '<p class="empty">Quote the bundle to see the three parts, the total and the gap to your budget.</p>';
+      return;
+    }
+    const { totalUsd, budgetUsd, gapUsd, overBudget } = state.totals;
+    box.innerHTML = "";
+    const list = document.createElement("div");
+    list.className = "part-list";
+    for (const part of state.parts) {
+      const row = document.createElement("article");
+      row.className = "part";
+      row.innerHTML = `
+        <header><h3>${part.name}</h3><span class="tag">${part.discipline}</span></header>
+        <p class="part-total">${money.format(part.totalUsd)}</p>
+        <ul class="part-lines">${part.lines.map((l) => `<li><span>${l.label}</span><span>${money.format(l.amountUsd)}</span></li>`).join("")}</ul>
+        <p class="mono small">quote ${part.quoteId}</p>`;
+      if (part.options.length) {
+        const applied = document.createElement("p");
+        applied.className = "applied";
+        applied.textContent = `Option applied: ${part.options.join(", ")}`;
+        row.append(applied);
+      }
+      const toggles = document.createElement("div");
+      toggles.className = "toggles";
+      const card = state.rateCards.find((c) => c.vendor === part.vendor);
+      for (const option of card?.options || []) {
+        const label = document.createElement("label");
+        label.className = "check";
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.checked = part.options.includes(option.id);
+        input.addEventListener("change", () => {
+          App.page.setOption({ vendor: part.vendor, option: option.id, on: input.checked });
+        });
+        label.append(input, document.createTextNode(` ${option.label} (${money.format(option.adjustUsd)})`));
+        toggles.append(label);
+      }
+      if (toggles.children.length) {
+        row.append(toggles);
+      }
+      list.append(row);
+    }
+    box.append(list);
+
+    const bar = document.createElement("div");
+    bar.className = `total-bar ${overBudget ? "is-over" : "is-inside"}`;
+    const ratio = Math.min(100, Math.round((totalUsd / budgetUsd) * 100));
+    bar.innerHTML = `
+      <div class="total-copy">
+        <p class="total">${money.format(totalUsd)}</p>
+        <p class="budget">of ${money.format(budgetUsd)} household budget · ${overBudget ? `${money.format(gapUsd)} over` : `${money.format(-gapUsd)} left`}</p>
+      </div>
+      <div class="gauge" role="img" aria-label="${ratio}% of the budget"><span style="width:${ratio}%"></span></div>
+      <p class="mono small">bundle ${state.bundleId} · total computed in this tab only</p>`;
+    box.append(bar);
+    box.append(App.budgetNote());
+  }
+
+  static budgetNote() {
+    const note = document.createElement("p");
+    note.className = "hint";
+    note.textContent = "The budget and this total are not in any vendor request. Each part was recomputed from its published rate card and matched by hash.";
+    return note;
+  }
+
+  static renderTradeoffs(state) {
+    const box = document.querySelector("#tradeoffs");
+    if (!box) {
+      return;
+    }
+    const trade = state.tradeoffs;
+    if (!trade || !trade.overBudget) {
+      box.hidden = true;
+      box.innerHTML = "";
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = "";
+    const head = document.createElement("div");
+    head.className = "section-head";
+    head.innerHTML = `<h3>The bundle is ${money.format(trade.gap)} over budget</h3>
+      <p>These are the trades the calculator can make with the options the vendors publish. Nothing is applied until you choose.</p>`;
+    box.append(head);
+    for (const plan of trade.plans) {
+      const card = document.createElement("article");
+      card.className = "trade-card";
+      card.innerHTML = `
+        <p class="trade-total">${money.format(plan.totalUsd)}</p>
+        <p class="trade-saves">saves ${money.format(plan.savingsUsd)}</p>
+        <ul>${plan.labels.map((l) => `<li>${l}</li>`).join("")}</ul>`;
+      const button = document.createElement("button");
+      button.className = "button button-primary";
+      button.type = "button";
+      button.textContent = "Apply this trade";
+      button.addEventListener("click", () => App.page.applyPlan({ planId: plan.id }));
+      card.append(button);
+      box.append(card);
+    }
+  }
+
+  static renderLocks(state) {
+    const area = document.querySelector("#lock-area");
+    if (!area) {
+      return;
+    }
+    area.hidden = !state.parts.length;
+    if (!state.parts.length) {
+      return;
+    }
+    const list = document.querySelector("#lock-list");
+    list.innerHTML = "";
+    const held = state.bundle.status === "held";
+    for (const leg of state.bundle.legs) {
+      const part = state.parts.find((p) => p.discipline === leg.leg);
+      const row = document.createElement("li");
+      row.className = `lock-row lock-${leg.status}`;
+      row.innerHTML = `
+        <div class="lock-copy">
+          <p class="lock-name">${part.name}</p>
+          <p class="mono small">${leg.quoteId} · ${money.format(leg.totalUsd)} · ${leg.validUntil ? `until ${leg.validUntil}` : "not locked"}</p>
+          ${leg.receipt ? `<p class="mono small receipt">receipt ${leg.receipt.slice(0, 24)}…</p>` : ""}
+        </div>
+        <span class="status status-${leg.status}">${leg.status}</span>`;
+      if (leg.status === "open" && !held) {
+        const isNext = App.page.nextLeg()?.leg === leg.leg;
+        const button = document.createElement("button");
+        button.className = "button";
+        button.type = "button";
+        button.textContent = `Lock ${leg.leg} for 48h`;
+        button.disabled = !isNext;
+        button.addEventListener("click", async () => {
+          const result = await App.page.lockLeg({ leg: leg.leg, expectedVersion: App.page.state.version });
+          if (!result.ok) {
+            App.page.log("deny", `Lock refused · ${leg.leg} · ${result.reason}`);
+          }
+        });
+        row.append(button);
+      }
+      list.append(row);
+    }
+
+    const resume = document.querySelector("#resume-button");
+    const abort = document.querySelector("#abort-button");
+    resume.hidden = !held;
+    abort.hidden = !["locking", "held", "locked"].includes(state.bundle.status);
+
+    const receiptBox = document.querySelector("#bundle-receipt");
+    if (state.bundle.receipt) {
+      receiptBox.hidden = false;
+      const link = `verify.html?bundle=${encodeURIComponent(JSON.stringify({
+        bundle: state.bundleId,
+        calc: CALC_VERSION,
+        totalUsd: state.totals.totalUsd,
+        legs: state.bundle.legs.map((l) => ({ leg: l.leg, vendor: l.vendor, quoteId: l.quoteId, quoteHash: state.parts.find((p) => p.discipline === l.leg)?.quoteHash, totalUsd: l.totalUsd, validUntil: l.validUntil, receipt: l.receipt })),
+        receipt: state.bundle.receipt,
+      }))}`;
+      receiptBox.innerHTML = `
+        <p class="receipt-title">Bundle receipt</p>
+        <p class="mono">${state.bundle.receipt}</p>
+        <p class="hint">No name, address or phone number is in this receipt. Anyone can check it with the same calculator.</p>
+        <a class="button" href="${link}">Open verify.html with this receipt</a>`;
+    } else if (held) {
+      receiptBox.hidden = false;
+      receiptBox.innerHTML = `
+        <p class="receipt-title warn">BUNDLE HOLD · ${state.bundle.legs.filter((l) => l.status === "locked").length} of 3 locked</p>
+        <p class="hint">The uncertain leg is not retried. Resume to lock the legs after it, or release everything.</p>`;
+    } else {
+      receiptBox.hidden = true;
+    }
+  }
+
+  static renderAudit(state) {
+    const list = document.querySelector("#audit-list");
+    if (!list) {
+      return;
+    }
+    list.innerHTML = "";
+    for (const entry of state.log.slice(-40)) {
+      const item = document.createElement("li");
+      item.className = `log log-${entry.kind}`;
+      item.innerHTML = `<span class="log-time">${new Date(entry.at).toLocaleTimeString("en-US", { hour12: false })}</span>
+        <span class="log-kind">${entry.kind}</span><span class="log-text">${entry.text}</span>`;
+      list.append(item);
+    }
+    list.scrollTop = list.scrollHeight;
+  }
+
+  static renderDigest(state) {
+    const line = document.querySelector("#digest-line");
+    if (!line) {
+      return;
+    }
+    const integrity = state.integrity;
+    line.textContent = integrity.digest
+      ? `${integrity.ok ? "verified" : "MISMATCH"} · ${CALC_VERSION} · sha384 ${integrity.digest.slice(0, 32)}…`
+      : integrity.note;
+    line.className = `mono ${integrity.ok ? "ok" : "bad"}`;
+  }
+}
+
+// Boot the page. The policy probe and the agent actions use the same exports above.
+if (typeof window !== "undefined") {
+  await App.page.start();
+}

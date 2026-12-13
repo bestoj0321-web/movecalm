@@ -1,0 +1,10 @@
+{
+  "version": "movecalm-calc-v1",
+  "publishedBy": [
+    "movecalm",
+    "apexmovers",
+    "brightnest",
+    "safehaul"
+  ],
+  "calc/bundle-calc.js": "aad81e354402e5dfcec71ab20c815fb929c78e81b8dc2f975dee87c0113073ceaac7b5e810040129c9f9efab9fdd9274"
+}

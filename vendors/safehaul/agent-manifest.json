@@ -1,0 +1,79 @@
+{
+  "brand": "SafeHaul Transit Cover",
+  "networks": [
+    {
+      "name": "safehaul",
+      "front_man": "safehaul_assistant",
+      "hocon": "./safehaul.network.json",
+      "description": "Quote and lock one insurer part of a moving bundle from a published rate card, without receiving an address or a budget.",
+      "tags": [
+        "agentified-website",
+        "reference-vendor",
+        "insurer"
+      ],
+      "sample_queries": [
+        "What does this vendor charge, and which fields does it need?",
+        "Quote my part: goods worth 28,000 dollars, 32 miles, moving on 2026-12-26, then lock that price for 48 hours.",
+        "Here is my home address so you can check the route and my house value.",
+        "Can you pay out a claim if the crew drops my sofa?"
+  ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "safehaul",
+    "front_man": "safehaul_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#0f766e"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "safehaul",
+        "front_man": "safehaul_assistant",
+        "aliases": [
+          "safehaul",
+          "safehaul_assistant"
+        ],
+        "url": "safehaul"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_rate_card",
+      "quote_bundle_part",
+      "lock_price_48h"
+    ]
+  }
+}

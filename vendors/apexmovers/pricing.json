@@ -1,0 +1,26 @@
+{
+  "vendor": "apexmovers",
+  "name": "Apex Movers",
+  "discipline": "mover",
+  "currency": "USD",
+  "updated": "2026-12-14",
+  "basis": "Reference rate card for a 2-3 bedroom local move. Structure follows the way US local movers quote: a base for a crew and truck, plus rooms, stair carry and volume. Amounts are illustrative, published so any agent can recompute them.",
+  "fields": ["move_date", "floors", "elevator", "volume_cf", "rooms"],
+  "formula": {
+    "baseUsd": 480,
+    "includedRooms": 2,
+    "roomUsd": 95,
+    "includedCuFt": 450,
+    "extraCuFtUsd": 3.4,
+    "stairUsdPerFloor": 35,
+    "weekdayAdjustUsd": 180
+  },
+  "options": [
+    {
+      "id": "weekday",
+      "label": "Move on a weekday (Tue-Thu)",
+      "adjustUsd": -180
+    }
+  ],
+  "promise": "48-hour price lock on the quoted total, no address required to lock."
+}

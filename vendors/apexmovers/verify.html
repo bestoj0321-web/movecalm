@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verify a Apex Movers voucher</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="vendor.css">
+<style>
+  textarea { width: 100%; min-height: 150px; font-family: var(--mono); font-size: 0.78rem; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+  .verdict { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 14px 0; }
+  .verdict.ok { border-color: #cde9e4; background: var(--teal-wash); color: var(--teal-deep); }
+  .verdict.bad { border-color: #fbd6d2; background: var(--red-wash); color: var(--red); }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="../../index.html"><span class="brand-mark" aria-hidden="true">MC</span><span>MoveCalm</span></a>
+    <nav class="nav"><a href="index.html">Apex Movers</a><a href="../../index.html#bundle">The bundle</a></nav>
+    <span class="pill pill-live">Buyer PII: none</span>
+  </div>
+</header>
+<main class="wrap section">
+  <h1>Verify a Apex Movers voucher</h1>
+  <p class="lede">A voucher is a quote id, the quote's hash, the total, the 48-hour window and a receipt over those terms. Paste it here: the same published calculator recomputes the receipt in this tab.</p>
+  <div class="brief-grid">
+    <fieldset>
+      <legend>Voucher JSON</legend>
+      <textarea id="voucher-input" spellcheck="false" placeholder='{"vendor":"apexmovers","quoteId":"...","quoteHash":"...","totalUsd":0,"validUntil":"...","receipt":"..."}'></textarea>
+      <p><button class="button button-primary" type="button" id="verify-button">Verify</button> <span class="hint" id="status" role="status"></span></p>
+    </fieldset>
+  </div>
+  <div id="result" hidden>
+    <div class="verdict" id="verdict"></div>
+    <p class="mono small" id="detail"></p>
+  </div>
+</main>
+<script type="module">
+import { CALC_VERSION, lockReceipt } from "./calc/bundle-calc.js";
+
+const formatter = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+async function check(voucher) {
+  const box = document.querySelector("#verdict");
+  const detail = document.querySelector("#detail");
+  document.querySelector("#result").hidden = false;
+  if (!voucher || !voucher.receipt) {
+    box.className = "verdict bad";
+    box.textContent = "This is not a voucher: it has no receipt.";
+    return;
+  }
+  const expected = await lockReceipt({
+    bundleId: voucher.bundle || "standalone",
+    part: { vendor: voucher.vendor, discipline: voucher.discipline || voucher.vendor, quoteId: voucher.quoteId, quoteHash: voucher.quoteHash, totalUsd: voucher.totalUsd },
+    validUntil: voucher.validUntil,
+  });
+  const ok = expected.receipt === voucher.receipt;
+  const live = new Date(voucher.validUntil).getTime() > Date.now();
+  box.className = `verdict ${ok ? "ok" : "bad"}`;
+  box.textContent = ok
+    ? `VALID · terms match the receipt · ${formatter.format(voucher.totalUsd)} · ${live ? "window still open" : "window has expired"}`
+    : "INVALID · these terms do not match this receipt";
+  const personal = ["address", "phone", "email", "name", "budget"].filter((key) => Object.hasOwn(voucher, key));
+  detail.textContent = `recomputed ${expected.receipt} · calculator ${CALC_VERSION} · buyer fields present: ${personal.length ? personal.join(", ") : "none"}`;
+}
+
+const params = new URLSearchParams(location.search);
+const initial = params.get("voucher");
+if (initial) {
+  document.querySelector("#voucher-input").value = JSON.stringify(JSON.parse(initial), null, 2);
+  check(JSON.parse(initial));
+}
+document.querySelector("#verify-button").addEventListener("click", async () => {
+  try {
+    await check(JSON.parse(document.querySelector("#voucher-input").value));
+    document.querySelector("#status").textContent = "";
+  } catch (error) {
+    document.querySelector("#status").textContent = `Could not read that JSON: ${error.message}`;
+  }
+});
+</script>
+</body>
+</html>
