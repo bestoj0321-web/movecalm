@@ -679,12 +679,21 @@ export class App {
         chip.title = fieldLabel(field);
         fields.append(chip);
       }
-      for (const entry of part.withheld) {
+      const notable = part.withheld.filter((entry) => WITHHELD_ALWAYS.includes(entry.field));
+      const rest = part.withheld.length - notable.length;
+      for (const entry of notable) {
         const chip = document.createElement("span");
         chip.className = "field field-deny";
         chip.textContent = entry.field;
         chip.title = entry.reason;
         fields.append(chip);
+      }
+      if (rest > 0) {
+        const more = document.createElement("span");
+        more.className = "field field-more";
+        more.textContent = `+ ${rest} it does not need`;
+        more.title = part.withheld.filter((entry) => !WITHHELD_ALWAYS.includes(entry.field)).map((entry) => entry.field).join(", ");
+        fields.append(more);
       }
       payload.textContent = JSON.stringify(part.payload, null, 2);
     }
@@ -745,7 +754,7 @@ export class App {
     bar.innerHTML = `
       <div class="total-copy">
         <p class="total">${money.format(totalUsd)}</p>
-        <p class="budget">of ${money.format(budgetUsd)} household budget · ${overBudget ? `${money.format(gapUsd)} over` : `${money.format(-gapUsd)} left`}</p>
+        <p class="budget">of ${money.format(budgetUsd)} household budget · ${overBudget ? `${money.format(Math.abs(gapUsd))} over` : `${money.format(-gapUsd)} left`}</p>
       </div>
       <div class="gauge" role="img" aria-label="${ratio}% of the budget"><span style="width:${ratio}%"></span></div>
       <p class="mono small">bundle ${state.bundleId} · total computed in this tab only</p>`;
