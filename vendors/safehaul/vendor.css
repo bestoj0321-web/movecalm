@@ -21,6 +21,9 @@
 
 * { box-sizing: border-box; }
 
+/* Author display rules would otherwise beat the [hidden] default. */
+[hidden] { display: none !important; }
+
 html { scroll-behavior: smooth; }
 
 body {
@@ -302,6 +305,7 @@ fieldset.private legend { color: var(--teal-deep); }
 .assistant-review pre { overflow-x: auto; background: #f6f8fa; padding: 10px; border-radius: 8px; }
 .assistant-review button { font: inherit; font-weight: 600; padding: 10px 16px; border-radius: 10px; border: 1px solid var(--teal); background: var(--teal); color: #fff; margin-right: 8px; cursor: pointer; }
 .assistant-review button.assistant-decline { background: #fff; color: var(--ink); border-color: var(--line); }
+.field-more { color: var(--muted); background: #f6f7f9; border-color: var(--line); font-style: italic; }
 
 /* ------------------------------------------------ vendor additions */
 .rate-card table { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }

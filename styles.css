@@ -21,6 +21,9 @@
 
 * { box-sizing: border-box; }
 
+/* Author display rules would otherwise beat the [hidden] default. */
+[hidden] { display: none !important; }
+
 html { scroll-behavior: smooth; }
 
 body {

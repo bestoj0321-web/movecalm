@@ -317,6 +317,11 @@ export class App {
     const total = bundleTotal(parts);
     const budget = Number(this.state.brief.budget_total);
     const trade = await tradeoffPlans(cards, this.state.brief, budget);
+    // The plans are priced from the bare rate cards; they matter only while the bundle
+    // as it stands is over the budget.
+    trade.overBudget = total > budget;
+    trade.gap = Math.round((total - budget) * 100) / 100;
+    trade.baseTotal = total;
     const bundleId = await shortId("MCB", {
       brief: this.state.brief,
       parts: parts.map((p) => p.quoteHash),
@@ -357,7 +362,7 @@ export class App {
       this.log("deny", `Withheld · ${part.name} · ${part.withheld.map((w) => w.field).join(", ")}`);
     }
     this.log("info", `Bundle ${bundleId} prepared · ${money.format(total)} vs budget ${money.format(budget)}`
-      + (trade.overBudget ? ` · over by ${money.format(trade.gap)}` : " · inside budget"));
+      + (total > budget ? ` · over by ${money.format(trade.gap)}` : ` · ${money.format(budget - total)} under`));
     if (typeof document !== "undefined") {
       App.renderAll(this.state);
     }
