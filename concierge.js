@@ -171,11 +171,16 @@ export class App {
           }
           return r.text();
         }),
-        fetch(new URL("calc/integrity.json", base), { cache: "no-store" }).then((r) => {
+        fetch(new URL("calc/integrity.json", base), { cache: "no-store" }).then(async (r) => {
           if (!r.ok) {
             throw new Error(`integrity.json returned HTTP ${r.status}`);
           }
-          return r.json();
+          const body = await r.text();
+          try {
+            return JSON.parse(body);
+          } catch {
+            throw new Error(`integrity.json is not JSON (${r.status} ${r.headers.get("content-type")}): ${body.slice(0, 80).replace(/\s+/g, " ")}`);
+          }
         }),
       ]);
       const digest = await crypto.subtle.digest("SHA-384", new TextEncoder().encode(text));
