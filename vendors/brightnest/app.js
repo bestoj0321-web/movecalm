@@ -16,6 +16,24 @@ const LOCK_HOURS = 48;
 
 const NUMBER_FIELDS = ["rooms", "floors", "volume_cf", "floor_area_sqft", "goods_value_usd", "distance_miles"];
 
+// Rate-card keys are published as-is in pricing.json; the page shows them in words.
+const FORMULA_LABELS = {
+  baseUsd: "Base fee (crew, truck and the first rooms and volume)",
+  includedRooms: "Rooms included in the base",
+  roomUsd: "Each extra room",
+  includedCuFt: "Cubic feet included in the base",
+  extraCuFtUsd: "Each extra cubic foot",
+  stairUsdPerFloor: "Each floor without an elevator",
+  weekdayAdjustUsd: "Weekday adjustment",
+  minUsd: "Minimum visit",
+  perSqFtUsd: "Each square foot",
+  petUsd: "Pet hair treatment",
+  minPremiumUsd: "Minimum premium",
+  ratePer100Usd: "Each $100 of declared value",
+  distanceBaseUsd: "Transit base",
+  perMileUsd: "Each mile",
+};
+
 export class VendorPage {
   static page = new VendorPage();
 
@@ -353,9 +371,9 @@ export class VendorPage {
     if (rates) {
       rates.innerHTML = "";
       const table = document.createElement("table");
-      const rows = Object.entries(card.formula).map(([key, value]) => `<tr><th>${key}</th><td>${value}</td></tr>`);
+      const rows = Object.entries(card.formula).map(([key, value]) => `<tr><th>${FORMULA_LABELS[key] || key}</th><td>${value}</td></tr>`);
       for (const option of card.options || []) {
-        rows.push(`<tr><th>option · ${option.id}</th><td>${option.label} (${money.format(option.adjustUsd)})</td></tr>`);
+        rows.push(`<tr><th>Option: ${option.label}</th><td>${money.format(option.adjustUsd)}</td></tr>`);
       }
       table.innerHTML = `<tbody>${rows.join("")}</tbody>`;
       rates.append(table);
