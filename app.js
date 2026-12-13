@@ -162,16 +162,21 @@ export class App {
    * Fail closed: a digest mismatch stops every quote.
    */
   async verifyCalculator() {
-    const url = new URL("calc/bundle-calc.js", new URL("./", location.href));
+    const base = new URL("./", location.href);
     try {
       const [text, pinned] = await Promise.all([
-        fetch(url, { cache: "no-store" }).then((r) => {
+        fetch(new URL("calc/bundle-calc.js", base), { cache: "no-store" }).then((r) => {
           if (!r.ok) {
             throw new Error(`HTTP ${r.status}`);
           }
           return r.text();
         }),
-        fetch(new URL("calc/integrity.json", url), { cache: "no-store" }).then((r) => r.json()),
+        fetch(new URL("calc/integrity.json", base), { cache: "no-store" }).then((r) => {
+          if (!r.ok) {
+            throw new Error(`integrity.json returned HTTP ${r.status}`);
+          }
+          return r.json();
+        }),
       ]);
       const digest = await crypto.subtle.digest("SHA-384", new TextEncoder().encode(text));
       const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
