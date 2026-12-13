@@ -15,7 +15,7 @@ import {
   tradeoffPlans,
   canonicalJson,
 } from "../calc/bundle-calc.js";
-import { App } from "../app.js";
+import { App } from "../concierge.js";
 
 const BRIEF = {
   move_date: "2026-12-26",

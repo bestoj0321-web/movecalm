@@ -1,7 +1,7 @@
 // Mounts the assistant inside the MoveCalm page. Load with:
 //   <script type="module" src="site.js"></script>
 // The page needs the mount markup in index.html (ids #assistant-status and #agent-app).
-import { App } from "./app.js";
+import { App } from "./concierge.js";
 
 export class AssistantMount {
   static GREETING = "I can read your brief, quote the mover, cleaner and transit-cover parts, propose a trade that fits your budget, and lock the three parts as one bundle. Your budget and address stay in this tab; each vendor gets only the fields that price its job. I lock nothing without asking you first.";

@@ -1,7 +1,7 @@
 // Registers MoveCalm's operations with the browser agent runtime.
 // agent-manifest.json lists the names in actions.agentTools; each becomes a model tool
-// called website_<name>. The business rules live in app.js, not here.
-import { App, VENDORS } from "./app.js";
+// called website_<name>. The business rules live in concierge.js, not here.
+import { App, VENDORS } from "./concierge.js";
 
 class SiteActions {
   static registerActions(actions) {

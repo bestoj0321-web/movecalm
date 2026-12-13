@@ -113,7 +113,7 @@ node <agentic-web>/skills/agentify-website/scripts/check_partner.mjs \
 
 ```
 index.html            the concierge page: brief, split preview, bundle, audit trail, chat
-app.js                the page object both the buttons and the agent actions call
+concierge.js          the page object both the buttons and the agent actions call
 site-actions.js       seven actions: read, set brief, quote, trade, lock, resume, abort
 site.js               mounts the runtime and owns the lock confirmation dialog
 calc/bundle-calc.js   the calculator: pricing, purpose filter, receipts (identical on 4 origins)
