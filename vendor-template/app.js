@@ -216,7 +216,7 @@ export class VendorPage {
     const s = this.state;
     const validUntil = new Date(Date.now() + LOCK_HOURS * 3600 * 1000).toISOString();
     const receipt = await lockReceipt({ bundleId: s.bundleId, part: s.part, validUntil });
-    s.lock = { ...receipt, bundle: s.bundleId, vendor: s.card.vendor, name: s.card.name };
+    s.lock = { ...receipt, bundle: s.bundleId, vendor: s.card.vendor, vendorName: s.card.name };
     this.bump();
     this.log("receipt", `LOCKED · ${s.part.quoteId} · ${money.format(s.part.totalUsd)} · until ${validUntil} · ${receipt.receipt.slice(0, 16)}…`);
     if (typeof document !== "undefined") {
@@ -441,7 +441,7 @@ export class VendorPage {
     box.innerHTML = `
       <p class="receipt-title">Price locked for 48 hours</p>
       <dl>
-        <dt>Vendor</dt><dd>${lock.name}</dd>
+        <dt>Vendor</dt><dd>${lock.vendorName}</dd>
         <dt>Quote</dt><dd class="mono">${lock.quoteId}</dd>
         <dt>Total</dt><dd>${money.format(lock.totalUsd)}</dd>
         <dt>Valid until</dt><dd>${lock.validUntil} · ${Math.floor(minutes / 60)}h ${minutes % 60}m left</dd>
