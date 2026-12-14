@@ -85,3 +85,32 @@ test("the pinned digest is the file the page actually runs", async () => {
     assert.equal(createHash("sha384").update(copy).digest("hex"), pinned, `${vendor} serves a different calculator file`);
   }
 });
+
+test("a calculator that does not match its pin stops every quote", async () => {
+  // Fail closed, without a browser: the same page object the site uses, with the calculator
+  // bytes and their pin deliberately disagreeing.
+  const { App } = await import("../concierge.js");
+  globalThis.location = { href: "https://caller.test/movecalm/", origin: "https://caller.test" };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const href = String(url);
+    if (href.endsWith("calc/bundle-calc.js")) {
+      return new Response("// a different calculator\n", { status: 200 });
+    }
+    if (href.endsWith("calc/integrity.json")) {
+      return new Response(JSON.stringify({ "calc/bundle-calc.js": "0".repeat(96) }), { status: 200 });
+    }
+    throw new Error(`unexpected fetch: ${href}`);
+  };
+  try {
+    const integrity = await App.page.verifyCalculator();
+    assert.equal(integrity.ok, false, "a digest mismatch must not pass");
+    assert.match(integrity.note, /does not match/);
+    const quote = await App.page.quoteBundle();
+    assert.equal(quote.ok, false, "nothing may be quoted after a mismatch");
+    assert.match(quote.reason, /integrity check/);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete globalThis.location;
+  }
+});
