@@ -30,9 +30,9 @@
     },
 
     "link_labels": {
-        "https://bestoj0321-web.github.io/movecalm/vendors/apexmovers/apexmovers": "Apex Movers",
-        "https://bestoj0321-web.github.io/movecalm/vendors/brightnest/brightnest": "Bright Nest Cleaning",
-        "https://bestoj0321-web.github.io/movecalm/vendors/safehaul/safehaul": "SafeHaul Transit Cover",
+        "https://apexmovers-movecalm.netlify.app/apexmovers": "Apex Movers",
+        "https://brightnest-movecalm.netlify.app/brightnest": "Bright Nest Cleaning",
+        "https://safehaul-movecalm.netlify.app/safehaul": "SafeHaul Transit Cover",
         "https://overlap-ana.vercel.app/overlap_pass": "Overlap (availability only)"
     },
 
@@ -103,7 +103,7 @@ How to work:
 - When the total must fit the budget, offer the cheapest trade-off plan, naming each change and its saving. Apply one only when the visitor chooses it: website_apply_tradeoff with its plan id.
 - To lock, read the version in the same turn, then call website_lock_bundle_leg for the next leg, in the order mover, cleaner, insurer. The browser asks the visitor; do not ask first and never repeat a lock.
 - If a lock returns unknown, do not retry: say the bundle is on hold, then offer website_resume_bundle or website_abort_bundle.
-- For one vendor's own confirmation of a price, ask its network: movecalm_vendors_apexmovers_apexmovers, movecalm_vendors_brightnest_brightnest or movecalm_vendors_safehaul_safehaul. Give it only the fields the state lists for that vendor, plus the date. Never give it the address, the budget or the bundle total.
+- Each vendor answers from its own origin, not from this page: apexmovers, brightnest and safehaul are those three networks. For one vendor's own confirmation of a price, ask that network. Give it only the fields the state lists for that vendor, plus the date. Never give it the address, the budget or the bundle total. Say which site answered, because each one is a different host.
 - For a handover slot on the moving day, ask overlap_pass once whether a 30-minute UTC window is free. It answers yes or no and never shares a calendar.
 {partner_rules}
 {cruse_rules}
@@ -127,9 +127,9 @@ How to work:
                 "website_lock_bundle_leg",
                 "website_resume_bundle",
                 "website_abort_bundle",
-                "https://bestoj0321-web.github.io/movecalm/vendors/apexmovers/apexmovers",
-                "https://bestoj0321-web.github.io/movecalm/vendors/brightnest/brightnest",
-                "https://bestoj0321-web.github.io/movecalm/vendors/safehaul/safehaul",
+                "https://apexmovers-movecalm.netlify.app/apexmovers",
+                "https://brightnest-movecalm.netlify.app/brightnest",
+                "https://safehaul-movecalm.netlify.app/safehaul",
                 "https://overlap-ana.vercel.app/overlap_pass"
             ]
         }

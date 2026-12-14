@@ -1,3 +1,4 @@
 .agentic-web/
 node_modules/
 *.log
+dist/

@@ -18,6 +18,33 @@ TEMPLATE = ROOT / "vendor-template"
 RUNTIME = ROOT / "runtime"
 CALC = ROOT / "calc"
 
+# Stage 2: every vendor answers from its own origin, so the link back to the concierge is an
+# absolute URL rather than two directories up. The concierge itself stays on GitHub Pages.
+HOME = "https://bestoj0321-web.github.io/movecalm/"
+
+# A static host serves these files for any origin. Netlify and Cloudflare Pages read
+# _headers; Vercel reads vercel.json. GitHub Pages needs neither (it sends * itself).
+HEADERS = """/*
+  Access-Control-Allow-Origin: *
+  Access-Control-Allow-Methods: GET, HEAD, OPTIONS
+  Access-Control-Allow-Headers: *
+  X-Content-Type-Options: nosniff
+"""
+
+VERCEL = {
+    "headers": [
+        {
+            "source": "/(.*)",
+            "headers": [
+                {"key": "Access-Control-Allow-Origin", "value": "*"},
+                {"key": "Access-Control-Allow-Methods", "value": "GET, HEAD, OPTIONS"},
+                {"key": "Access-Control-Allow-Headers", "value": "*"},
+                {"key": "X-Content-Type-Options", "value": "nosniff"},
+            ],
+        }
+    ]
+}
+
 VENDORS = [
     {
         "id": "apexmovers",
@@ -224,6 +251,7 @@ def fill(text: str, vendor: dict) -> str:
         .replace("__DISCIPLINE__", vendor["discipline"])
         .replace("__NETWORK__", vendor["network"])
         .replace("__VENDOR__", vendor["id"])
+        .replace("__HOME__", HOME)
     )
 
 
@@ -279,6 +307,8 @@ def write_vendor(vendor: dict) -> None:
     shutil.copyfile(ROOT / "favicon.svg", out / "favicon.svg")
     shutil.copytree(CALC, out / "calc", dirs_exist_ok=True)
     shutil.copytree(RUNTIME, out / "runtime", dirs_exist_ok=True)
+    (out / "_headers").write_text(HEADERS)
+    (out / "vercel.json").write_text(json.dumps(VERCEL, indent=2) + "\n")
     print(f"wrote {out.relative_to(ROOT)}")
 
 

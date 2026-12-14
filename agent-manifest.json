@@ -28,13 +28,15 @@
     "byok_router": "https://api.otari.ai/api/v1"
   },
   "allowed_peers": [
-    "https://bestoj0321-web.github.io",
+    "https://apexmovers-movecalm.netlify.app",
+    "https://brightnest-movecalm.netlify.app",
+    "https://safehaul-movecalm.netlify.app",
     "https://overlap-ana.vercel.app"
   ],
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Calls only the three reference vendor networks and Overlap, after the visitor agrees on a card for each."
+    "note": "Calls the three reference vendor networks, each on its own host, and Overlap, after the visitor agrees on a card for each. A vendor URL added in the page is checked live before the runtime may call it."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",

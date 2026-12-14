@@ -45,6 +45,111 @@ export const VENDORS = [
 const LEG_ORDER = ["mover", "cleaner", "insurer"];
 const LOCK_HOURS = 48;
 
+// Stage 2: each vendor answers from its own host, so the folder below is only the local
+// copy. links.json publishes the live origin of every network; the page reads it first and
+// falls back to the copy inside this site, so the same page works on a laptop and live.
+const PEER_BASES = new Map();
+
+/** Hosts a public page must not call: loopback, link-local and the private IPv4 ranges. */
+export function isPrivateHost(hostname) {
+  const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host) {
+    return true;
+  }
+  if (["localhost", "ip6-localhost", "metadata", "instance-data"].includes(host)) {
+    return true;
+  }
+  if (host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".home.arpa")) {
+    return true;
+  }
+  if (host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80")) {
+    return true;
+  }
+  const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    if (a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Turn what the visitor typed into a peer folder URL, or say why it is not usable.
+ * A network URL (…/agents/<name> or …/<name>) keeps its last segment as an expected name.
+ */
+export function normalizePeerUrl(raw, pageOrigin = "") {
+  const text = String(raw || "").trim();
+  if (!text) {
+    return { ok: false, reason: "Enter a peer URL, such as https://another-site.example/agents/their_network." };
+  }
+  let parsed;
+  try {
+    parsed = new URL(text);
+  } catch {
+    return { ok: false, reason: "That is not a complete URL. Include https:// and the path to the peer's manifest folder or network." };
+  }
+  if (!["http:", "https:"].includes(parsed.protocol)) {
+    return { ok: false, reason: "Only http and https peers are contacted." };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, reason: "A peer URL must not carry a username or a password." };
+  }
+  if (parsed.search || parsed.hash) {
+    return { ok: false, reason: "Drop the query string and the fragment; a peer is addressed by origin and path only." };
+  }
+  const pageIsLocal = /^(localhost|127\.|\[::1\])/.test(pageOrigin.replace(/^https?:\/\//, ""));
+  if (parsed.protocol === "http:" && !pageIsLocal) {
+    return { ok: false, reason: "A public page contacts peers over https only, so the runtime can trust the bytes it reads." };
+  }
+  if (isPrivateHost(parsed.hostname) && !pageIsLocal) {
+    return { ok: false, reason: `${parsed.hostname} is a private or loopback address, so nobody else could reach it.` };
+  }
+  if (pageOrigin && parsed.origin === pageOrigin) {
+    return { ok: false, reason: `${parsed.origin} is this page's own origin. A peer is a different origin by definition.` };
+  }
+  const segments = parsed.pathname.split("/").filter(Boolean);
+  // A path with a last segment and no trailing slash may name a network, not a folder.
+  const namesNetwork = segments.length > 0 && !parsed.pathname.endsWith("/");
+  const folder = namesNetwork ? new URL("./", parsed).href : `${parsed.origin}${parsed.pathname || "/"}`;
+  return {
+    ok: true,
+    folder,
+    origin: parsed.origin,
+    expectsNetwork: namesNetwork ? segments[segments.length - 1] : null,
+  };
+}
+
+/** The published network a peer URL names, or why there is no unique match (fail closed). */
+export function pickManifestNetwork(manifest, expectedName) {
+  const networks = Array.isArray(manifest?.networks) ? manifest.networks : [];
+  const usable = networks.filter((entry) => entry && typeof entry.name === "string" && entry.name);
+  if (!usable.length) {
+    return { ok: false, reason: "That site publishes no network in its agent-manifest.json." };
+  }
+  const norm = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (expectedName) {
+    const exact = usable.find((entry) => entry.name === expectedName)
+      || usable.find((entry) => norm(entry.name) === norm(expectedName));
+    if (!exact) {
+      const choices = usable.map((entry) => entry.name).join(", ");
+      return {
+        ok: false,
+        reason: `Name mismatch: the URL asks for "${expectedName}" but that site publishes ${choices}. The runtime refuses a substitute network.`,
+      };
+    }
+    return { ok: true, entry: exact };
+  }
+  if (usable.length === 1) {
+    return { ok: true, entry: usable[0] };
+  }
+  return {
+    ok: false,
+    reason: `That site publishes ${usable.map((entry) => entry.name).join(", ")}. Add the network name to the URL so the page knows which one to load.`,
+  };
+}
+
 const DEFAULT_BRIEF = {
   move_date: "2026-12-26",
   rooms: 3,
@@ -81,6 +186,8 @@ export class App {
       tradeoffs: null,
       bundle: { status: "idle", legs: [], receipt: null },
       integrity: { checked: false, ok: false, digest: null, note: "not checked yet" },
+      linksSource: "not read yet",
+      peers: { verified: [], failed: null },
       faultLeg: null,
       log: [],
     };
@@ -99,7 +206,19 @@ export class App {
         exact_address: s.brief.exact_address ? "[set, held in this tab]" : "[not set]",
       },
       budgetTotalUsd: s.budgetTotal,
-      vendorOrigins: VENDORS.map((v) => ({ vendor: v.id, name: v.name, base: v.base })),
+      vendorOrigins: VENDORS.map((v) => {
+        const base = typeof location !== "undefined" ? App.vendorBase(v) : v.base;
+        const origin = typeof location !== "undefined" ? new URL(base).origin : null;
+        return {
+          vendor: v.id,
+          name: v.name,
+          base,
+          origin,
+          crossOrigin: origin ? origin !== location.origin : false,
+        };
+      }),
+      linksSource: s.linksSource,
+      peers: s.peers,
       parts: s.parts.map((part) => ({
         vendor: part.vendor,
         name: part.name,
@@ -150,9 +269,50 @@ export class App {
     }
   }
 
-  /** Guess a vendor base URL from the page location, so the site works under a subpath. */
+  /** The live folder URL of a vendor: links.json first, the copy in this site as fallback. */
   static vendorBase(vendor) {
+    const published = PEER_BASES.get(vendor.id);
+    if (published) {
+      return published;
+    }
     return new URL(vendor.base, new URL("./", location.href)).href;
+  }
+
+  /**
+   * Read links.json: the symbolic peer references resolved to the origins each vendor
+   * answers from now. A missing or broken file is not fatal, because the local copies
+   * still work; it is written to the trail so the page never pretends to be cross-origin.
+   */
+  async loadLinks() {
+    const url = new URL("links.json", new URL("./", location.href));
+    try {
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const body = await response.json();
+      const networks = body.networks || {};
+      const resolved = [];
+      for (const vendor of VENDORS) {
+        const value = networks[vendor.id];
+        if (typeof value === "string" && /^https?:\/\//.test(value.trim())) {
+          PEER_BASES.set(vendor.id, value.trim().endsWith("/") ? value.trim() : `${value.trim()}/`);
+          resolved.push(`${vendor.name} → ${new URL(PEER_BASES.get(vendor.id)).host}`);
+        }
+      }
+      this.state.linksSource = "links.json";
+      this.log("info", resolved.length
+        ? `links.json resolved · ${resolved.join(" · ")}`
+        : "links.json lists no absolute peer; the local copies under vendors/ are used.");
+    } catch (error) {
+      this.state.linksSource = `local copies (links.json unreadable: ${error.message})`;
+      this.log("info", `links.json could not be read (${error.message}); using the copies inside this site.`);
+    }
+    this.bump();
+    if (typeof document !== "undefined") {
+      App.renderAll(this.state);
+    }
+    return this.state.linksSource;
   }
 
   // ---------------------------------------------------------------- integrity
@@ -293,21 +453,25 @@ export class App {
     for (const vendor of VENDORS) {
       const url = new URL("pricing.json", App.vendorBase(vendor));
       let card;
+      let acao = null;
       try {
-        const response = await fetch(url, { cache: "no-store" });
+        const response = await fetch(url, { cache: "no-store", mode: "cors" });
+        acao = response.headers.get("access-control-allow-origin");
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`);
         }
         card = await response.json();
       } catch (error) {
-        this.log("deny", `Rate card unreachable · ${vendor.name} · ${error.message}`);
-        return { ok: false, reason: `Could not read ${vendor.name}'s published rate card (${error.message}). Nothing was quoted.` };
+        this.log("deny", `Rate card unreachable · ${vendor.name} · ${url.origin} · ${error.message}`);
+        return { ok: false, reason: `Could not read ${vendor.name}'s published rate card from ${url.origin} (${error.message}). Nothing was quoted.` };
       }
       if (card.vendor !== vendor.id || card.discipline !== vendor.discipline) {
         this.log("deny", `Rate card mismatch · ${vendor.name} · manifest says ${vendor.id}/${vendor.discipline}`);
         return { ok: false, reason: `${vendor.name} published a rate card for ${card.vendor}/${card.discipline}. Nothing was quoted.` };
       }
-      cards.push({ ...card, origin: url.origin });
+      const crossOrigin = url.origin !== location.origin;
+      this.log("info", `Rate card · ${vendor.name} · ${url.origin}${crossOrigin ? " · cross-origin" : " · same origin"} · CORS ${acao || "not announced"}`);
+      cards.push({ ...card, origin: url.origin, crossOrigin, accessControlAllowOrigin: acao });
     }
 
     const parts = [];
@@ -574,11 +738,121 @@ export class App {
     }
   }
 
+  // ---------------------------------------------------------------- + Add Peer URL
+
+  /**
+   * Read a stranger's site the way this page reads its own vendors, before contacting it.
+   * Every step passes visibly or stops the peer (fail closed): https only, not this page's
+   * own origin, a published manifest at that folder, a network whose name matches the URL,
+   * the network's front agent, and a CORS header the browser can actually read.
+   */
+  async probePeer(raw) {
+    const checks = [];
+    const label = String(raw || "").trim();
+    const stop = (reason, detail) => {
+      checks.push({ ok: false, label: reason, detail: detail || null });
+      this.state.peers = { ...this.state.peers, failed: { url: label, reason, checks, at: new Date().toISOString() } };
+      this.log("deny", `PEER REFUSED · ${label || "(empty)"} · ${reason}`);
+      if (typeof document !== "undefined") {
+        App.renderPeers(this.state);
+      }
+      return { ok: false, reason, checks };
+    };
+    const pageOrigin = typeof location !== "undefined" ? location.origin : "";
+    const shaped = normalizePeerUrl(raw, pageOrigin);
+    if (!shaped.ok) {
+      return stop(shaped.reason);
+    }
+    checks.push({ ok: true, label: `${shaped.origin} is https, unrelated to this origin, and not a private address` });
+
+    const read = async (url) => {
+      const response = await fetch(url, { cache: "no-store", mode: "cors" });
+      return { response, acao: response.headers.get("access-control-allow-origin"), text: await response.text() };
+    };
+
+    let manifest;
+    let manifestAcao = null;
+    try {
+      const { response, acao, text } = await read(new URL("agent-manifest.json", shaped.folder).href);
+      manifestAcao = acao;
+      if (!response.ok) {
+        return stop(`agent-manifest.json returned HTTP ${response.status}.`, `CORS ${acao || "not announced"}`);
+      }
+      if (!acao) {
+        return stop("agent-manifest.json carried no Access-Control-Allow-Origin header, so this page could not read it from here.", "The file is only readable by its own origin.");
+      }
+      try {
+        manifest = JSON.parse(text);
+      } catch {
+        return stop("agent-manifest.json is not JSON.", text.slice(0, 80));
+      }
+    } catch (error) {
+      return stop(`Could not read agent-manifest.json (${error.message}).`);
+    }
+    checks.push({ ok: true, label: `agent-manifest.json read with CORS ${manifestAcao}` });
+
+    const picked = pickManifestNetwork(manifest, shaped.expectsNetwork);
+    if (!picked.ok) {
+      return stop(picked.reason, `Published networks: ${(manifest.networks || []).map((entry) => entry.name).join(", ") || "none"}`);
+    }
+    const entry = picked.entry;
+    if (shaped.expectsNetwork) {
+      checks.push({ ok: true, label: `The URL names "${entry.name}" and the manifest publishes exactly that network` });
+    } else {
+      checks.push({ ok: true, label: `The folder publishes one network: "${entry.name}"` });
+    }
+
+    let network;
+    try {
+      const networkUrl = new URL(entry.hocon || `./${entry.name}.network.json`, shaped.folder);
+      const { response, acao, text } = await read(networkUrl.href);
+      if (!response.ok) {
+        return stop(`${networkUrl.pathname} returned HTTP ${response.status}.`);
+      }
+      if (!acao) {
+        return stop(`${networkUrl.pathname} carried no Access-Control-Allow-Origin header.`);
+      }
+      network = JSON.parse(text);
+      checks.push({ ok: true, label: `${networkUrl.pathname} read with CORS ${acao}` });
+    } catch (error) {
+      return stop(`Could not read the network file (${error.message}).`);
+    }
+    const agents = (network.tools || []).map((tool) => tool && tool.name).filter(Boolean);
+    if (!network.tools || !Array.isArray(network.tools) || !network.tools.length) {
+      return stop("That network file publishes no agents, so there is nothing to call.");
+    }
+    if (entry.front_man && !agents.includes(entry.front_man)) {
+      return stop(`The manifest names ${entry.front_man} as the front agent, but the network does not publish it.`);
+    }
+    checks.push({ ok: true, label: `Front agent ${entry.front_man || agents[0]} is published with ${agents.length} agent${agents.length === 1 ? "" : "s"}` });
+
+    const peer = {
+      url: label,
+      origin: shaped.origin,
+      folder: shaped.folder,
+      network: entry.name,
+      frontMan: entry.front_man || agents[0],
+      agents,
+      crossOrigin: shaped.origin !== pageOrigin,
+      accessControlAllowOrigin: manifestAcao,
+      verifiedAt: new Date().toISOString(),
+    };
+    const others = this.state.peers.verified.filter((known) => known.origin !== peer.origin || known.network !== peer.network);
+    this.state.peers = { failed: null, verified: [peer, ...others].slice(0, 6) };
+    this.log("allow", `PEER VERIFIED · ${peer.network} · ${peer.origin} · CORS ${peer.accessControlAllowOrigin} · front agent ${peer.frontMan}`);
+    this.bump();
+    if (typeof document !== "undefined") {
+      App.renderPeers(this.state);
+    }
+    return { ok: true, peer, checks };
+  }
+
   // ---------------------------------------------------------------- page wiring
 
   async start() {
     App.bindForm(this.state);
     App.renderAll(this.state);
+    await this.loadLinks();
     await this.verifyCalculator();
   }
 
@@ -645,6 +919,26 @@ export class App {
         document.querySelector("#copy-audit").textContent = "Copy failed";
       }
     });
+    const peerForm = document.querySelector("#peer-form");
+    peerForm?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const input = peerForm.elements.namedItem("peer");
+      const status = document.querySelector("#peer-status");
+      status.textContent = "Reading that origin's manifest and network…";
+      const result = await App.page.probePeer(input.value);
+      status.textContent = result.ok
+        ? `Verified ${result.peer.network} on ${result.peer.origin} · CORS ${result.peer.accessControlAllowOrigin}`
+        : `Refused, nothing was contacted further: ${result.reason}`;
+    });
+    for (const button of document.querySelectorAll("[data-peer-example]")) {
+      button.addEventListener("click", () => {
+        const input = document.querySelector("#peer-form")?.elements.namedItem("peer");
+        if (input) {
+          input.value = button.dataset.peerExample;
+          input.focus();
+        }
+      });
+    }
   }
 
   // ---------------------------------------------------------------- rendering
@@ -656,6 +950,73 @@ export class App {
     App.renderLocks(state);
     App.renderAudit(state);
     App.renderDigest(state);
+    App.renderPeers(state);
+  }
+
+  /** One line per verified peer, plus the reason the last attempt was refused. */
+  static renderPeers(state) {
+    const verifiedBox = document.querySelector("#peer-list");
+    const failedBox = document.querySelector("#peer-failed");
+    if (!verifiedBox || !failedBox) {
+      return;
+    }
+    const peers = (state.peers && state.peers.verified) || [];
+    verifiedBox.innerHTML = "";
+    if (!peers.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty";
+      empty.textContent = "No peer added yet. Overlap is a peer this page already calls; try https://overlap-ana.vercel.app/overlap_pass or any vendor URL above.";
+      verifiedBox.append(empty);
+    }
+    for (const peer of peers) {
+      const card = document.createElement("article");
+      card.className = "peer-card";
+      const head = document.createElement("header");
+      const name = document.createElement("h3");
+      name.textContent = peer.network;
+      const badge = document.createElement("span");
+      badge.className = peer.crossOrigin ? "tag tag-cross" : "tag";
+      badge.textContent = peer.crossOrigin ? "cross-origin" : "same origin";
+      head.append(name, badge);
+      const origin = document.createElement("p");
+      origin.className = "mono";
+      origin.textContent = peer.folder;
+      const facts = document.createElement("ul");
+      facts.className = "peer-facts";
+      for (const line of [
+        `CORS: ${peer.accessControlAllowOrigin}`,
+        `Front agent: ${peer.frontMan}`,
+        `Agents: ${peer.agents.join(", ")}`,
+        `Verified: ${new Date(peer.verifiedAt).toISOString().slice(11, 19)} UTC`,
+      ]) {
+        const item = document.createElement("li");
+        item.textContent = line;
+        facts.append(item);
+      }
+      card.append(head, origin, facts);
+      verifiedBox.append(card);
+    }
+    const failed = state.peers && state.peers.failed;
+    failedBox.innerHTML = "";
+    if (!failed) {
+      return;
+    }
+    const refusal = document.createElement("div");
+    refusal.className = "peer-refusal";
+    const title = document.createElement("strong");
+    title.textContent = `Refused: ${failed.url}`;
+    const reason = document.createElement("p");
+    reason.textContent = failed.reason;
+    refusal.append(title, reason);
+    const list = document.createElement("ol");
+    for (const check of failed.checks || []) {
+      const item = document.createElement("li");
+      item.className = check.ok ? "check-ok" : "check-deny";
+      item.textContent = `${check.ok ? "passed" : "stopped"} · ${check.label}${check.detail ? ` (${check.detail})` : ""}`;
+      list.append(item);
+    }
+    refusal.append(list);
+    failedBox.append(refusal);
   }
 
   static renderVendors(state) {
@@ -667,7 +1028,13 @@ export class App {
       const part = state.parts.find((p) => p.vendor === vendor.id);
       const url = card.querySelector('[data-role="url"]');
       if (url) {
-        url.textContent = new URL(vendor.base, location.href).pathname;
+        const base = App.vendorBase(vendor);
+        const cross = new URL(base).origin !== location.origin;
+        url.textContent = base;
+        url.dataset.crossOrigin = cross ? "yes" : "no";
+        url.title = cross
+          ? "This vendor answers from another origin. The rate card and the network are read with CORS."
+          : "Local copy of the vendor, served from this site.";
       }
       const fields = card.querySelector('[data-role="fields"]');
       const payload = card.querySelector('[data-role="payload"]');

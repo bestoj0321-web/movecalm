@@ -24,6 +24,7 @@
       <a href="#split">What each vendor sees</a>
       <a href="#bundle">Bundle</a>
       <a href="#audit">Audit trail</a>
+      <a href="#peers">Peers</a>
       <a href="verify.html">Verify a receipt</a>
     </nav>
     <span class="pill pill-live" title="No server is involved: the vendors' agent networks run in this browser on the key you choose.">No server · your browser · your key</span>
@@ -121,7 +122,7 @@
   <section id="split" class="wrap section">
     <div class="section-head">
       <h2>2 · What each vendor sees</h2>
-      <p>Purpose limitation, not secrecy. Each vendor network receives its own minimal payload. The budget and the address are on nobody's list.</p>
+      <p>Purpose limitation, not secrecy. Each vendor answers from <strong>its own origin</strong> — a different host from this page — and receives only its own minimal payload. The budget and the address are on nobody's list.</p>
     </div>
     <div class="vendor-grid" id="vendor-grid">
       <article class="vendor-card" data-vendor="apexmovers">
@@ -230,6 +231,39 @@
         <p class="hint">Overlap is another team's live site. Ask it whether a 30-minute handover slot is free on the moving day — it answers yes or no and never shares a calendar.</p>
       </aside>
     </div>
+  </section>
+
+  <section id="peers" class="wrap section">
+    <div class="section-head">
+      <h2>5 · Peers on other origins</h2>
+      <p>
+        The three vendors above are not pages of this site: each one is its own origin, and this page
+        reads their rate cards across origins with CORS. Any other agent site can be added here the
+        same way. Nothing is trusted because a URL was typed — the page reads that origin's
+        <code>agent-manifest.json</code> and network, checks the name it publishes against the name the
+        URL asks for, and reads the CORS answer the browser actually received. Anything that does not
+        match, or answers over plain http, is refused before it can be called.
+      </p>
+    </div>
+
+    <div id="peer-list" class="peer-list"></div>
+    <div id="peer-failed" class="peer-failed"></div>
+
+    <form id="peer-form" class="peer-form" autocomplete="off">
+      <label>Peer URL
+        <input type="url" name="peer" placeholder="https://another-site.example/agents/their_network" spellcheck="false">
+      </label>
+      <button type="submit" class="button button-primary">+ Add Peer URL</button>
+      <span class="hint" id="peer-status" role="status">The manifest, the network and CORS are read live from that origin.</span>
+    </form>
+    <p class="peer-examples">
+      Try:
+      <button type="button" class="linkish" data-peer-example="https://overlap-ana.vercel.app/overlap_pass">Overlap (another team's live site)</button>
+      ·
+      <button type="button" class="linkish" data-peer-example="https://apexmovers-movecalm.netlify.app/apexmovers">Apex Movers on Netlify</button>
+      ·
+      <button type="button" class="linkish" data-peer-example="https://apexmovers-movecalm.netlify.app/brightnest">a URL that names the wrong network</button>
+    </p>
   </section>
 
   <!-- Assistant mount. Keep the ids: site.js uses #assistant-status and #agent-app. -->

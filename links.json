@@ -1,6 +1,10 @@
 {
   "version": 1,
   "networks": {
-    "movecalm": {}
+    "movecalm": "",
+    "apexmovers": "https://apexmovers-movecalm.netlify.app/",
+    "brightnest": "https://brightnest-movecalm.netlify.app/",
+    "safehaul": "https://safehaul-movecalm.netlify.app/",
+    "overlap_pass": "https://overlap-ana.vercel.app/"
   }
 }

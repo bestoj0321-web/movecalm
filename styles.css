@@ -306,3 +306,34 @@ fieldset.private legend { color: var(--teal-deep); }
 .assistant-review button { font: inherit; font-weight: 600; padding: 10px 16px; border-radius: 10px; border: 1px solid var(--teal); background: var(--teal); color: #fff; margin-right: 8px; cursor: pointer; }
 .assistant-review button.assistant-decline { background: #fff; color: var(--ink); border-color: var(--line); }
 .field-more { color: var(--muted); background: #f6f7f9; border-color: var(--line); font-style: italic; }
+
+/* ------------------------------------------------ stage 2: peers on other origins */
+.vendor-url[data-cross-origin="yes"] { color: var(--teal-deep); }
+.vendor-url[data-cross-origin="yes"]::after {
+  content: " · cross-origin";
+  font-family: var(--sans, inherit);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--teal-deep);
+}
+.tag.tag-cross { color: var(--teal-deep); border: 1px solid var(--teal); background: #ecfdf5; text-transform: uppercase; letter-spacing: 0.04em; }
+
+.peer-list { display: grid; gap: 12px; margin-bottom: 16px; }
+.peer-card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow); }
+.peer-card header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.peer-card h3 { margin: 0; font-size: 1rem; }
+.peer-facts { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: 0.86rem; display: grid; gap: 3px; }
+
+.peer-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.peer-form label { flex: 1 1 320px; display: grid; gap: 6px; font-size: 0.86rem; font-weight: 600; }
+.peer-form input { width: 100%; }
+.peer-examples { margin: 10px 0 0; font-size: 0.86rem; color: var(--muted); }
+.linkish { font: inherit; color: var(--teal-deep); background: none; border: none; padding: 0; text-decoration: underline; cursor: pointer; }
+
+.peer-refusal { background: #fef3f2; border: 1px solid #fda29b; border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+.peer-refusal strong { display: block; color: #b42318; margin-bottom: 4px; }
+.peer-refusal p { margin: 0 0 8px; color: #7a271a; }
+.peer-refusal ol { margin: 0; padding-left: 18px; font-size: 0.84rem; }
+.peer-refusal .check-ok { color: #067647; }
+.peer-refusal .check-deny { color: #b42318; font-weight: 600; }
