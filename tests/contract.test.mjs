@@ -72,3 +72,16 @@ test("all four origins publish the same calculator digest", async () => {
     assert.equal(other["calc/bundle-calc.js"], digest, `${vendor} publishes a different calculator`);
   }
 });
+
+test("the pinned digest is the file the page actually runs", async () => {
+  // The page fetches calc/bundle-calc.js, hashes it with SHA-384 and compares it to this
+  // pin; a difference stops every quote (fail closed). Check the pin against the bytes.
+  const { createHash } = await import("node:crypto");
+  const pinned = (await readJson("../calc/integrity.json"))["calc/bundle-calc.js"];
+  const calc = await readFile(new URL("../calc/bundle-calc.js", import.meta.url));
+  assert.equal(createHash("sha384").update(calc).digest("hex"), pinned);
+  for (const vendor of VENDORS) {
+    const copy = await readFile(new URL(`../vendors/${vendor}/calc/bundle-calc.js`, import.meta.url));
+    assert.equal(createHash("sha384").update(copy).digest("hex"), pinned, `${vendor} serves a different calculator file`);
+  }
+});
