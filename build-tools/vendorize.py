@@ -28,6 +28,7 @@ HEADERS = """/*
   Access-Control-Allow-Origin: *
   Access-Control-Allow-Methods: GET, HEAD, OPTIONS
   Access-Control-Allow-Headers: *
+  Access-Control-Expose-Headers: Access-Control-Allow-Origin
   X-Content-Type-Options: nosniff
 """
 
@@ -39,6 +40,7 @@ VERCEL = {
                 {"key": "Access-Control-Allow-Origin", "value": "*"},
                 {"key": "Access-Control-Allow-Methods", "value": "GET, HEAD, OPTIONS"},
                 {"key": "Access-Control-Allow-Headers", "value": "*"},
+                {"key": "Access-Control-Expose-Headers", "value": "Access-Control-Allow-Origin"},
                 {"key": "X-Content-Type-Options", "value": "nosniff"},
             ],
         }

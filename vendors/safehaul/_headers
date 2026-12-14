@@ -2,4 +2,5 @@
   Access-Control-Allow-Origin: *
   Access-Control-Allow-Methods: GET, HEAD, OPTIONS
   Access-Control-Allow-Headers: *
+  Access-Control-Expose-Headers: Access-Control-Allow-Origin
   X-Content-Type-Options: nosniff

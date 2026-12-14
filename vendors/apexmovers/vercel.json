@@ -16,6 +16,10 @@
           "value": "*"
         },
         {
+          "key": "Access-Control-Expose-Headers",
+          "value": "Access-Control-Allow-Origin"
+        },
+        {
           "key": "X-Content-Type-Options",
           "value": "nosniff"
         }

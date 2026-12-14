@@ -470,8 +470,11 @@ export class App {
         return { ok: false, reason: `${vendor.name} published a rate card for ${card.vendor}/${card.discipline}. Nothing was quoted.` };
       }
       const crossOrigin = url.origin !== location.origin;
-      this.log("info", `Rate card · ${vendor.name} · ${url.origin}${crossOrigin ? " · cross-origin" : " · same origin"} · CORS ${acao || "not announced"}`);
-      cards.push({ ...card, origin: url.origin, crossOrigin, accessControlAllowOrigin: acao });
+      // The browser only hands a page the headers a host exposes; the read itself is the
+      // CORS proof, and a host that exposes the header lets the page show its value too.
+      const cors = acao ? acao : (crossOrigin ? "read accepted by the browser" : "same origin");
+      this.log("info", `Rate card · ${vendor.name} · ${url.origin}${crossOrigin ? " · cross-origin" : " · same origin"} · CORS ${cors}`);
+      cards.push({ ...card, origin: url.origin, crossOrigin, accessControlAllowOrigin: crossOrigin ? cors : "same origin" });
     }
 
     const parts = [];
@@ -776,10 +779,7 @@ export class App {
       const { response, acao, text } = await read(new URL("agent-manifest.json", shaped.folder).href);
       manifestAcao = acao;
       if (!response.ok) {
-        return stop(`agent-manifest.json returned HTTP ${response.status}.`, `CORS ${acao || "not announced"}`);
-      }
-      if (!acao) {
-        return stop("agent-manifest.json carried no Access-Control-Allow-Origin header, so this page could not read it from here.", "The file is only readable by its own origin.");
+        return stop(`agent-manifest.json returned HTTP ${response.status}.`);
       }
       try {
         manifest = JSON.parse(text);
@@ -787,9 +787,12 @@ export class App {
         return stop("agent-manifest.json is not JSON.", text.slice(0, 80));
       }
     } catch (error) {
-      return stop(`Could not read agent-manifest.json (${error.message}).`);
+      return stop(`The browser could not read agent-manifest.json across origins (${error.message}). A CORS refusal or an unreachable site looks exactly like this.`);
     }
-    checks.push({ ok: true, label: `agent-manifest.json read with CORS ${manifestAcao}` });
+    checks.push({
+      ok: true,
+      label: `agent-manifest.json read across origins${manifestAcao ? ` · ${manifestAcao}` : " (the browser accepted the read; the host does not expose the header value)"}`,
+    });
 
     const picked = pickManifestNetwork(manifest, shaped.expectsNetwork);
     if (!picked.ok) {
@@ -803,19 +806,18 @@ export class App {
     }
 
     let network;
+    let networkAcao = null;
     try {
       const networkUrl = new URL(entry.hocon || `./${entry.name}.network.json`, shaped.folder);
       const { response, acao, text } = await read(networkUrl.href);
+      networkAcao = acao;
       if (!response.ok) {
         return stop(`${networkUrl.pathname} returned HTTP ${response.status}.`);
       }
-      if (!acao) {
-        return stop(`${networkUrl.pathname} carried no Access-Control-Allow-Origin header.`);
-      }
       network = JSON.parse(text);
-      checks.push({ ok: true, label: `${networkUrl.pathname} read with CORS ${acao}` });
+      checks.push({ ok: true, label: `${networkUrl.pathname} read across origins${acao ? ` · ${acao}` : ""}` });
     } catch (error) {
-      return stop(`Could not read the network file (${error.message}).`);
+      return stop(`The browser could not read the network file across origins (${error.message}).`);
     }
     const agents = (network.tools || []).map((tool) => tool && tool.name).filter(Boolean);
     if (!network.tools || !Array.isArray(network.tools) || !network.tools.length) {
@@ -834,7 +836,7 @@ export class App {
       frontMan: entry.front_man || agents[0],
       agents,
       crossOrigin: shaped.origin !== pageOrigin,
-      accessControlAllowOrigin: manifestAcao,
+      accessControlAllowOrigin: manifestAcao || "read accepted by the browser",
       verifiedAt: new Date().toISOString(),
     };
     const others = this.state.peers.verified.filter((known) => known.origin !== peer.origin || known.network !== peer.network);
